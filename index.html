@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Water Nav" />
-<meta name="description" content="Standalone water navigation for Mobile Bay, the Mobile–Tensaw Delta, Alabama River and Gulf Coast lakes: chart, route plotting, GPS, NOAA tides, saved camping spots and ramps." />
+<meta name="description" content="Mobile-first water navigation for Mobile Bay, the Mobile–Tensaw Delta, Alabama River and Gulf Coast lakes: chart, route plotting, GPS, NOAA tides, saved camping spots and ramps." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306283d'/%3E%3Cpath d='M8 40c6-6 12-6 18 0s12 6 18 0 8-5 12-2' stroke='%23ffc53d' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3Cpath d='M32 8l5 14-5-3-5 3z' fill='%23fff'/%3E%3C/svg%3E" />
 <title>Water Navigation App</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -144,6 +144,107 @@
   .hidden{display:none!important}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   @media print{nav.tabs,.controls,.jumps{display:none}}
+
+  /* ===== mobile-first chart screen ===== */
+  button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .wrap{padding-bottom:120px}
+  #map{height:calc(100dvh - 152px);min-height:400px}
+  @media(min-width:900px){#map{height:calc(100dvh - 160px);min-height:520px}}
+  .mapbox{margin-top:6px}
+  .notice{position:fixed;left:12px;right:12px;z-index:2200;max-width:640px;margin:0 auto;
+    bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:var(--panel);color:#fff;font-size:1.02rem;border-radius:14px}
+  .maphint{left:8px;right:70px;top:auto;bottom:34px}
+  .leaflet-control-attribution{font-size:10px;background:rgba(255,255,255,.78)}
+  .leaflet-bottom.leaflet-right{bottom:158px;right:4px}
+  .leaflet-bar a{width:48px;height:48px;line-height:48px;font-size:22px}
+  .wp-pin{width:38px;height:38px;font-size:1.05rem}
+  .thumbbar{position:fixed;left:0;right:0;bottom:0;z-index:2000;display:grid;
+    grid-template-columns:repeat(5,1fr);gap:2px;background:var(--panel);
+    padding:6px 6px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .thumbbar button{min-height:62px;color:#fff;font-weight:800;font-size:.86rem;border-radius:14px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+  .thumbbar button svg{width:26px;height:26px}
+  .thumbbar button[aria-pressed="true"]{background:var(--signal);color:#06283d}
+  @media(min-width:900px){.thumbbar{left:50%;right:auto;transform:translateX(-50%);width:660px;
+    border-radius:20px 20px 0 0}}
+  .sheet{position:fixed;left:0;right:0;z-index:1900;background:var(--surface);
+    bottom:calc(76px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    border-radius:22px 22px 0 0;box-shadow:0 -6px 30px rgba(6,40,61,.35);
+    max-height:64dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+    padding:8px 16px 20px}
+  @media(min-width:900px){.sheet{left:auto;right:24px;width:450px;bottom:100px;border-radius:22px;max-height:76dvh}}
+  .sheet .grab{width:52px;height:5px;border-radius:99px;background:var(--border);margin:2px auto 8px}
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .sheet-head h2{margin:0;font-size:1.3rem}
+  .closebtn{background:var(--bg);border-radius:12px;min-width:54px;min-height:54px;font-size:1.25rem;font-weight:800}
+  #sheet-route{background:var(--panel);color:#fff}
+  #sheet-route .closebtn{background:rgba(255,255,255,.14);color:#fff}
+  #sheet-route .panel{margin-top:4px;padding:0;box-shadow:none;background:transparent}
+  .sheet .card{box-shadow:none;border:2px solid var(--border)}
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
+    text-align:left;background:var(--bg);border-radius:16px;padding:10px 16px;margin-top:10px;
+    font-weight:800;font-size:1.08rem;min-height:62px}
+  .toggle-row .state{flex:0 0 auto;border-radius:999px;padding:6px 16px;background:var(--border);
+    color:var(--text);font-size:.92rem}
+  .toggle-row[aria-pressed="true"] .state{background:var(--signal);color:#06283d}
+  .hud{position:absolute;top:8px;left:8px;right:8px;z-index:700;display:grid;
+    grid-template-columns:repeat(3,1fr);gap:6px}
+  .hud-cell{background:rgba(6,40,61,.94);color:#fff;border-radius:14px;padding:8px 10px;min-height:62px}
+  .hud-lab{display:block;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#a8c4d6}
+  .hud-val{display:block;font-size:1.45rem;font-weight:800;line-height:1.2;white-space:nowrap}
+  .hud-follow{background:rgba(6,40,61,.94);color:#fff;border-radius:14px;font-weight:800;
+    font-size:1.05rem;min-height:62px}
+  .hud-follow[aria-pressed="true"]{background:var(--signal);color:#06283d}
+  .route-chip{position:absolute;left:8px;bottom:78px;z-index:700;background:var(--signal);
+    color:#06283d;font-weight:800;font-size:1.02rem;border-radius:999px;padding:10px 18px;
+    min-height:54px;box-shadow:0 3px 12px rgba(0,0,0,.35)}
+  .track-chip{position:absolute;left:8px;bottom:140px;z-index:700;background:#b3381e;color:#fff;
+    font-weight:800;border-radius:999px;padding:10px 18px;min-height:54px;box-shadow:0 3px 12px rgba(0,0,0,.35)}
+  #btn-center{position:absolute;right:10px;bottom:92px;z-index:700;width:62px;height:62px;
+    border-radius:50%;background:var(--surface);color:var(--accent);
+    box-shadow:0 3px 12px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+  #btn-center svg{width:30px;height:30px}
+  .anchor-banner{position:absolute;left:8px;right:8px;bottom:206px;z-index:800;background:#b3381e;
+    color:#fff;font-weight:800;border-radius:14px;padding:12px 14px;font-size:1.08rem;
+    display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .anchor-banner button{background:#fff;color:#b3381e;border-radius:10px;padding:8px 16px;font-weight:800;min-height:52px}
+  #gpserror{position:absolute;left:8px;right:8px;bottom:206px;z-index:750;background:#fff;
+    border:3px solid var(--danger);border-radius:14px;padding:12px 14px;margin:0}
+  .gps-wrap{position:relative;width:42px;height:42px}
+  .gps-arrow{position:absolute;inset:0;background:#1a73e8;
+    clip-path:polygon(50% 0,84% 42%,50% 30%,16% 42%)}
+  .gps-core{position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);
+    background:#1a73e8;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 6px rgba(26,115,232,.3)}
+  .anchor-pin{background:#b3381e;color:#fff;border:3px solid #fff;border-radius:50%;width:36px;height:36px;
+    display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 2px 6px rgba(0,0,0,.45)}
+  .quickplace{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
+    text-align:left;background:var(--bg);border-radius:14px;padding:10px 14px;margin-top:8px;
+    font-weight:700;font-size:1.05rem;min-height:58px}
+  .listrow{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg);
+    border-radius:14px;padding:10px 12px;margin-top:8px;font-weight:600}
+  .listrow .rowbtns{display:flex;gap:6px;flex:0 0 auto}
+  .listrow button{background:var(--surface);border-radius:10px;padding:8px 14px;font-weight:800;min-height:52px}
+  .legdel{background:rgba(255,255,255,.16);color:#fff;border-radius:10px;min-width:50px;min-height:50px;
+    font-weight:800;font-size:1.05rem}
+  ul.legs li{align-items:center}
+  .bigbtn{width:100%;min-height:60px;font-size:1.1rem}
+  body.night{--bg:#160404;--surface:#220909;--text:#ffb3a0;--dim:#cf8570;--border:#521d12;
+    --panel:#1c0505;--panel-2:#2c0a06;--signal:#ff7a59;--accent:#ff8c66;--on-accent:#1c0505;
+    --danger:#ff9c7d}
+  body.night .thumbbar button[aria-pressed="true"],body.night .hud-follow[aria-pressed="true"],
+  body.night .route-chip,body.night .toggle-row[aria-pressed="true"] .state{color:#1c0505}
+  body.night .leaflet-tile-pane{filter:brightness(.55) sepia(.9) hue-rotate(-45deg) saturate(2.2) contrast(1.05)}
+  body.night .notice{background:#2c0a06;color:#ffb3a0}
+  .sim-banner{position:absolute;left:8px;right:8px;bottom:206px;z-index:790;background:var(--panel);
+    color:#fff;font-weight:700;border-radius:14px;padding:12px 14px;font-size:1.02rem;
+    display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .sim-banner button{background:var(--signal);color:#06283d;border-radius:10px;padding:8px 16px;
+    font-weight:800;min-height:52px;flex:0 0 auto}
+  .sim-boat{background:var(--signal);color:#06283d;border:3px solid #06283d;border-radius:50%;
+    width:38px;height:38px;display:flex;align-items:center;justify-content:center;font-size:18px;
+    box-shadow:0 2px 8px rgba(0,0,0,.45)}
+  @media print{.thumbbar,.sheet,.hud{display:none!important}}
 </style>
 </head>
 <body>
@@ -157,6 +258,187 @@
   </nav>
   <p class="notice" id="notice" role="status"></p>
 
+  <!-- ============ NAVIGATE ============ -->
+  <main id="tab-navigate">
+    <section class="mapbox" aria-label="Nautical chart">
+      <div id="map"></div>
+      <div id="hud" class="hud hidden" aria-label="On-water readout">
+        <div class="hud-cell"><span class="hud-lab" id="hud-speed-lab">Speed kn</span><span class="hud-val num" id="hud-speed">—</span></div>
+        <div class="hud-cell"><span class="hud-lab">Course</span><span class="hud-val num" id="hud-course">—</span></div>
+        <div class="hud-cell"><span class="hud-lab" id="hud-towp-lab">To waypoint</span><span class="hud-val num" id="hud-towp">—</span></div>
+        <div class="hud-cell"><span class="hud-lab">Remaining</span><span class="hud-val num" id="hud-remain">—</span></div>
+        <div class="hud-cell"><span class="hud-lab">ETA</span><span class="hud-val num" id="hud-eta">—</span></div>
+        <button id="btn-follow" class="hud-follow" aria-pressed="false">Follow off</button>
+      </div>
+      <div class="maphint"><span id="maphint">Tap the chart to add waypoints · drag a pin to move it</span></div>
+      <button id="route-chip" class="route-chip hidden num"></button>
+      <button id="track-chip" class="track-chip hidden num"></button>
+      <button id="btn-center" class="hidden" aria-label="Center on me">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+      </button>
+      <div id="anchor-banner" class="anchor-banner hidden" role="alert">
+        <span>Anchor alarm — drifted <span class="num" id="anchor-drift"></span></span>
+        <button id="btn-anchor-silence">Silence</button>
+      </div>
+      <div id="sim-banner" class="sim-banner hidden" role="status">
+        <span class="num" id="sim-text">Previewing route…</span>
+        <button id="btn-sim-stop">Stop preview</button>
+      </div>
+      <p class="error hidden" id="gpserror" role="alert"></p>
+    </section>
+
+    <section class="sheet hidden" id="sheet-layers" aria-label="Map layers">
+      <div class="grab" aria-hidden="true"></div>
+      <div class="sheet-head"><h2>Layers</h2><button class="closebtn" data-close aria-label="Close layers">✕</button></div>
+      <button class="toggle-row" id="tg-gps" aria-pressed="false"><span>GPS position</span><span class="state">Off</span></button>
+      <button class="toggle-row" id="tg-chart" aria-pressed="true"><span>Chart view</span><span class="state">On</span></button>
+      <button class="toggle-row" id="tg-satellite" aria-pressed="false"><span>Satellite view</span><span class="state">Off</span></button>
+      <button class="toggle-row" id="tg-buoy" aria-pressed="true"><span>Buoys &amp; seamarks</span><span class="state">On</span></button>
+      <button class="toggle-row" id="tg-radar" aria-pressed="false"><span>Rain radar</span><span class="state">Off</span></button>
+      <p class="dim small" id="radar-note" style="margin:6px 2px 0">Live rain radar from RainViewer, refreshed about every 10 minutes. Radar can lag real weather — check the official forecast too.</p>
+      <button class="toggle-row" id="tg-labels" aria-pressed="true"><span>Place labels</span><span class="state">On</span></button>
+      <button class="toggle-row" id="tg-night" aria-pressed="false"><span>Night mode (red, for dawn &amp; dusk)</span><span class="state">Off</span></button>
+      <h3 style="margin:20px 0 0">Jump to water</h3>
+      <div class="jumps" id="jumps" aria-label="Jump to water"></div>
+    </section>
+
+    <section class="sheet hidden" id="sheet-route" aria-label="Route">
+      <div class="grab" aria-hidden="true"></div>
+      <div class="sheet-head"><h2>Route</h2><button class="closebtn" data-close aria-label="Close route">✕</button></div>
+      <section class="panel" aria-label="Route readout">
+        <div class="flexbetween">
+          <div>
+            <p class="dim" style="margin:0;font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Total distance</p>
+            <p class="bigdist num" id="total-dist">—</p>
+            <p class="dim small" id="route-hint" style="margin:6px 0 0">Tap the chart to start plotting.</p>
+          </div>
+          <div class="seg" role="group" aria-label="Units">
+            <button id="units-nautical" aria-pressed="true">nm / knots</button>
+            <button id="units-statute" aria-pressed="false">mi / mph</button>
+          </div>
+        </div>
+        <div class="readgrid">
+          <div>
+            <label class="lab" for="speed" id="speed-label">Cruise speed (kn)</label>
+            <input id="speed" inputmode="decimal" value="18" />
+          </div>
+          <div><p class="lab" style="margin:0">Run time</p><p class="val num" id="run-time">—</p></div>
+          <div><p class="lab" style="margin:0">ETA if you leave now</p><p class="val num" id="eta">—</p></div>
+        </div>
+        <div class="readgrid">
+          <div>
+            <label class="lab" for="fuel-gph">Fuel burn (gal/hr)</label>
+            <input id="fuel-gph" inputmode="decimal" value="6" />
+          </div>
+          <div><p class="lab" style="margin:0">Fuel for trip</p><p class="val num" id="fuel-est">—</p></div>
+          <div><p class="lab" style="margin:0">Waypoints</p><p class="val num" id="wp-count">0</p></div>
+        </div>
+        <p class="dim small" style="margin:14px 0 0">Tap the chart to add a waypoint · tap a leg line to insert one · drag a pin to move it · long-press a pin (or tap ✕ below) to delete it.</p>
+        <ul class="legs num" id="legs"></ul>
+        <div id="stops-wrap" class="hidden">
+          <p class="dim" style="margin:16px 0 0;font-weight:700">Stops on this trip <span class="small">(tap to attach your saved places)</span></p>
+          <div class="stops" id="stops"></div>
+        </div>
+        <label class="flabel" for="route-name" style="color:#fff">Trip name</label>
+        <input type="text" id="route-name" placeholder="e.g. Ramp to Dauphin Island" autocomplete="off"
+               style="border-color:rgba(255,255,255,.3);color:#fff" />
+        <div class="row">
+          <button class="signalbtn" id="btn-sim" style="flex:1">▶ Preview route</button>
+        </div>
+        <div class="row">
+          <button class="signalbtn" id="btn-save-route" style="flex:1">Save trip</button>
+          <button class="ghost" id="btn-undo">Undo</button>
+          <button class="ghost" id="btn-reverse">Reverse</button>
+          <button class="ghost" id="btn-clear">Clear</button>
+        </div>
+        <p class="dim small" style="margin:12px 0 0">Saved trips and places sync across your phone and computer when a sync code is set (Trips &amp; Places tab).</p>
+      </section>
+    </section>
+
+    <section class="sheet hidden" id="sheet-places" aria-label="Places">
+      <div class="grab" aria-hidden="true"></div>
+      <div class="sheet-head"><h2>Places</h2><button class="closebtn" data-close aria-label="Close places">✕</button></div>
+      <button class="signalbtn bigbtn" id="btn-place-mode" aria-pressed="false" style="margin-top:12px">Drop a place on the chart</button>
+      <div id="places-quick"></div>
+      <section class="card hidden" id="place-form" aria-label="Save this place">
+        <h2 id="place-form-title">Save this place</h2>
+        <p class="num dim small" id="place-coords"></p>
+        <label class="flabel" for="place-name">Name</label>
+        <input type="text" id="place-name" placeholder="e.g. Sandbar camp, Tensaw" autocomplete="off" />
+        <div class="kinds" id="place-kinds" role="group" aria-label="Place type"></div>
+        <label class="flabel" for="place-notes">Notes</label>
+        <textarea id="place-notes" rows="2" placeholder="Water depth, ramp fee, shade, bugs, best tide…"></textarea>
+        <div class="row">
+          <button class="primary" id="btn-save-place">Save place</button>
+          <button class="ghost" id="btn-cancel-place">Cancel</button>
+        </div>
+      </section>
+      <section class="panel hidden" id="place-detail" aria-label="Place details"></section>
+    </section>
+
+    <section class="sheet hidden" id="sheet-more" aria-label="More tools">
+      <div class="grab" aria-hidden="true"></div>
+      <div class="sheet-head"><h2>More</h2><button class="closebtn" data-close aria-label="Close more tools">✕</button></div>
+
+      <section class="card" aria-label="Track recording">
+        <h2>Track recording</h2>
+        <p class="dim" id="track-status" style="margin-top:0">Record where you've actually been — handy for finding your way back through the Delta. A finished track saves with the trip you have open (and syncs with it); tracks also stay listed here on this device and export with the GPX backup.</p>
+        <button class="signalbtn bigbtn" id="btn-track">Start track</button>
+        <div id="tracks-list"></div>
+      </section>
+
+      <section class="card" aria-label="Anchor alarm">
+        <h2>Anchor alarm</h2>
+        <p class="dim" id="anchor-status" style="margin-top:0">No anchor set. Set one at your GPS position (or the chart center) and the app sounds off if you drift beyond the radius. Needs a live GPS fix and the app open.</p>
+        <label class="flabel" for="anchor-radius">Alarm radius (feet)</label>
+        <input type="number" id="anchor-radius" inputmode="numeric" value="150" min="30" step="10" />
+        <div class="row">
+          <button class="signalbtn" id="btn-anchor-set" style="flex:1">Set anchor here</button>
+          <button class="ghost" id="btn-anchor-clear">Clear</button>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Tide predictions">
+        <div class="flexbetween" style="align-items:center">
+          <h2 style="margin:0">Tides</h2>
+          <div class="seg light" role="group" aria-label="Tide station">
+            <button id="station-8735180" aria-pressed="true">Dauphin Island</button>
+            <button id="station-8737048" aria-pressed="false">Mobile State Docks</button>
+          </div>
+        </div>
+        <div id="tides-body"><p>Loading NOAA tide predictions…</p></div>
+      </section>
+
+      <section class="card" aria-label="Sync status">
+        <h2>Sync</h2>
+        <p id="sync-mini" style="font-weight:700;margin-top:0">Device-only — no sync code set</p>
+        <button class="ghost bigbtn" id="btn-goto-sync">Trips, places &amp; sync settings</button>
+      </section>
+    </section>
+
+    <nav class="thumbbar" id="thumbbar" aria-label="Map tools">
+      <button id="thumb-gps" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+        <span>GPS</span></button>
+      <button id="thumb-layers" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+        <span>Layers</span></button>
+      <button id="thumb-route" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="5" r="2.5"/><path d="M7 17c5-1 3-6 7-8" stroke-dasharray="3 3"/></svg>
+        <span>Route</span></button>
+      <button id="thumb-places" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+        <span>Places</span></button>
+      <button id="thumb-more" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>
+        <span>More</span></button>
+    </nav>
+  </main>
+
+  <!-- ============ TRIPS & PLACES ============ -->
+  <main id="tab-trips" class="hidden">
+    <h1>Saved trips</h1>
+    <p class="dim" style="margin-top:0">Your routes and places. With a sync code set below, they follow you between phone and computer; without one, they stay in this browser on this device. Plot a route on the Navigate tab — bay, river, or lake — name it, attach your camping / ramp / fishing stops, and save it.</p>
   <section class="card hidden" id="sync-prompt" aria-label="Set up sync">
     <h2>Sync your trips &amp; places across devices</h2>
     <p class="dim" style="margin-top:0">Pick a private sync code and enter <strong>the same code</strong> in this app on your phone, your computer, and the Muse version — then saved trips, places, and test logs stay in sync everywhere. Make it long and hard to guess, like a password, and don't share it: anyone with the code can read and change your library.</p>
@@ -169,97 +451,6 @@
     </div>
   </section>
 
-  <!-- ============ NAVIGATE ============ -->
-  <main id="tab-navigate">
-    <section class="mapbox" aria-label="Nautical chart">
-      <div id="map"></div>
-      <div class="maphint"><span id="maphint">Tap the chart to add waypoints · drag a pin to move it</span></div>
-    </section>
-
-    <div class="jumps" id="jumps" aria-label="Jump to water"></div>
-
-    <div class="controls">
-      <button id="btn-base" aria-pressed="false">Satellite view</button>
-      <button id="btn-seamarks" aria-pressed="true">Buoys on</button>
-      <button id="btn-place-mode" class="signal" aria-pressed="false">Drop a place</button>
-      <button id="btn-gps" aria-pressed="false">GPS off</button>
-    </div>
-    <div class="gpsrow hidden" id="gpsrow">
-      <button id="btn-center">Center on me</button>
-      <button id="btn-follow" aria-pressed="false">Follow off</button>
-      <span class="num" id="gpsread" aria-live="polite" style="font-weight:600">Waiting for GPS fix…</span>
-    </div>
-    <p class="error hidden" id="gpserror" role="alert"></p>
-
-    <section class="card hidden" id="place-form" aria-label="Save this place">
-      <h2 id="place-form-title">Save this place</h2>
-      <p class="num dim small" id="place-coords"></p>
-      <label class="flabel" for="place-name">Name</label>
-      <input type="text" id="place-name" placeholder="e.g. Sandbar camp, Tensaw" autocomplete="off" />
-      <div class="kinds" id="place-kinds" role="group" aria-label="Place type"></div>
-      <label class="flabel" for="place-notes">Notes</label>
-      <textarea id="place-notes" rows="2" placeholder="Water depth, ramp fee, shade, bugs, best tide…"></textarea>
-      <div class="row">
-        <button class="primary" id="btn-save-place">Save place</button>
-        <button class="ghost" id="btn-cancel-place">Cancel</button>
-      </div>
-    </section>
-
-    <section class="panel hidden" id="place-detail" aria-label="Place details"></section>
-
-    <section class="panel" aria-label="Route readout">
-      <div class="flexbetween">
-        <div>
-          <p class="dim" style="margin:0;font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Total distance</p>
-          <p class="bigdist num" id="total-dist">—</p>
-          <p class="dim small" id="route-hint" style="margin:6px 0 0">Tap the chart to start plotting.</p>
-        </div>
-        <div class="seg" role="group" aria-label="Units">
-          <button id="units-nautical" aria-pressed="true">nm / knots</button>
-          <button id="units-statute" aria-pressed="false">mi / mph</button>
-        </div>
-      </div>
-      <div class="readgrid">
-        <div>
-          <label class="lab" for="speed" id="speed-label">Cruise speed (kn)</label>
-          <input id="speed" inputmode="decimal" value="18" />
-        </div>
-        <div><p class="lab" style="margin:0">Run time</p><p class="val num" id="run-time">—</p></div>
-        <div><p class="lab" style="margin:0">ETA if you leave now</p><p class="val num" id="eta">—</p></div>
-      </div>
-      <ul class="legs num" id="legs"></ul>
-      <div id="stops-wrap" class="hidden">
-        <p class="dim" style="margin:16px 0 0;font-weight:700">Stops on this trip <span class="small">(tap to attach your saved places)</span></p>
-        <div class="stops" id="stops"></div>
-      </div>
-      <label class="flabel" for="route-name" style="color:#fff">Trip name</label>
-      <input type="text" id="route-name" placeholder="e.g. Ramp to Dauphin Island" autocomplete="off"
-             style="border-color:rgba(255,255,255,.3);color:#fff" />
-      <div class="row">
-        <button class="signalbtn" id="btn-save-route" style="flex:1">Save trip</button>
-        <button class="ghost" id="btn-undo">Undo</button>
-        <button class="ghost" id="btn-reverse">Reverse</button>
-        <button class="ghost" id="btn-clear">Clear</button>
-      </div>
-      <p class="dim small" style="margin:12px 0 0">Saved trips, places and test logs sync across your phone and computer when a sync code is set (Trips &amp; Places tab). Without one, they stay on this device — use the backup export there to move them.</p>
-    </section>
-
-    <section class="card" aria-label="Tide predictions">
-      <div class="flexbetween" style="align-items:center">
-        <h2 style="margin:0">Tides</h2>
-        <div class="seg light" role="group" aria-label="Tide station">
-          <button id="station-8735180" aria-pressed="true">Dauphin Island</button>
-          <button id="station-8737048" aria-pressed="false">Mobile State Docks</button>
-        </div>
-      </div>
-      <div id="tides-body"><p>Loading NOAA tide predictions…</p></div>
-    </section>
-  </main>
-
-  <!-- ============ TRIPS & PLACES ============ -->
-  <main id="tab-trips" class="hidden">
-    <h1>Saved trips</h1>
-    <p class="dim" style="margin-top:0">Your routes and places. With a sync code set below, they follow you between phone and computer; without one, they stay in this browser on this device. Plot a route on the Navigate tab — bay, river, or lake — name it, attach your camping / ramp / fishing stops, and save it.</p>
     <div id="trips-list"></div>
 
     <div class="flexbetween" style="align-items:center;margin-top:30px">
@@ -300,7 +491,7 @@
     <h1>Testing ours against the best</h1>
     <p class="dim" style="margin-top:0">Researched 11 Dec 2026 for a small fishing boat on Mobile Bay, the Gulf Coast, and Alabama rivers/lakes. US prices, before tax; “reported” prices need confirming in-app.</p>
     <div class="verdicts" id="verdicts"></div>
-    <p class="panel" style="margin-top:16px"><strong style="color:var(--signal)">Honest verdict on ours:</strong> it holds up on price (free), running in any browser with nothing to install, saved camping places with notes, and simple tap-to-plot planning with distance markers on rivers. It falls short where the paid apps earn their money — no depth contours or shoal data, no offline charts, no auto-routing, no weather. Use ours for planning trips and keeping your spot library; for unfamiliar water, pair it with Navionics or Aqua Map and official charts.</p>
+    <p class="panel" style="margin-top:16px"><strong style="color:var(--signal)">Honest verdict on ours:</strong> it holds up on price (free), running in any browser with nothing to install, saved camping places with notes, tap-to-plot planning with distance markers, an on-water HUD, track recording, anchor alarm, and rain radar. It falls short where the paid apps earn their money — no depth contours or shoal data, no offline charts, no auto-routing, no wind forecast. Use ours for planning trips and keeping your spot library; for unfamiliar water, pair it with Navionics or Aqua Map and official charts.</p>
     <div class="tablewrap" id="compare-table"></div>
     <div class="appcards" id="compare-cards"></div>
     <section class="card" aria-label="Sources">
@@ -328,7 +519,7 @@
   </main>
 
   <section class="safety" aria-label="Safety note">
-    <p style="margin:0"><strong>Not for official navigation.</strong> This chart is a planning and memory aid — it has no depth contours, and buoys, shoals and river channels move. Always check official NOAA / Army Corps charts, river stage and lock status, weather and tides before you launch, keep a lookout, and carry a backup. On your phone, use your browser's “Add to Home Screen” to keep this app one tap away, separate from everything else.</p>
+    <p style="margin:0"><strong>Not for official navigation.</strong> This chart is a planning and memory aid — it has no depth contours, and buoys, shoals and river channels move. Always check official NOAA / Army Corps charts, river stage and lock status, weather and tides before you launch, keep a lookout, and carry a backup. The anchor alarm and rain radar are aids only — radar can lag real weather, and the alarm needs a live GPS fix with the app open. On your phone, use your browser's “Add to Home Screen” to keep this app one tap away, separate from everything else.</p>
   </section>
 </div>
 
@@ -445,6 +636,10 @@ function renderSyncUI(){
   $("sync-prompt").classList.toggle("hidden", !!syncCode || syncSkipped);
   if(document.activeElement !== $("sync-code")) $("sync-code").value = syncCode;
   if(!syncCode) setSyncStatus("Device-only — no sync code set");
+  var mini=$("sync-mini");
+  if(mini) mini.textContent = syncCode
+    ? "Sync is on — trips and places match on every device with your code."
+    : "Device-only — no sync code set. Set one in Trips & Places to sync phone and computer.";
 }
 function connectSync(code){
   code = (code || "").trim();
@@ -530,6 +725,16 @@ var gps=null, gpsOn=false, follow=false, gpsWatch=null;
 var loadedRouteId=null, attachedPlaceIds=[], selectedPlaceId=null;
 var placeDraft=null, editingPlaceId=null, placeKind="camp";
 var station="8735180", rating=null;
+var labelsOn=true, radarOn=false, radarLayer=null, labelsLayer=null;
+var night=false, openSheetName=null, navTargetIdx=null;
+var gpsLayer=null, trackLayer=null, anchorLayer=null;
+var track={recording:false,points:[],distNm:0};
+var savedTracks=[], viewingTrackId=null;
+var anchor=null, anchorSilenced=false, audioCtx=null, beepTimer=null;
+var routeTrack=null, simLayer=null, sim=null;
+try{ night=localStorage.getItem("water-nav-night")==="1"; }catch(e){}
+try{ var _t=JSON.parse(localStorage.getItem("water-nav-tracks-v1")||"[]");
+     if(Array.isArray(_t)) savedTracks=_t; }catch(e){}
 
 /* ================= map ================= */
 var map=null, baseLayer=null, seamarkLayer=null, overlay=null;
@@ -546,27 +751,22 @@ function bringBaseToBack(){
   }
 }
 function makeBaseLayer(){
-  // Esri's ocean basemap needs no API key. (The previous CARTO basemap
-  // started serving "API KEY REQUIRED" watermark tiles, and the
-  // volunteer-run OpenStreetMap tile servers block apps — use neither.)
-  var layer, watchLayer;
+  // Esri basemaps need no API key. (The previous CARTO basemap started
+  // serving "API KEY REQUIRED" watermark tiles, and the volunteer-run
+  // OpenStreetMap tile servers block apps — use neither.)
+  var layer;
   if(base==="chart"){
-    var oceanBase=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}",{
+    layer=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}",{
       maxZoom:19, maxNativeZoom:16, zIndex:1,
       attribution:"Esri, GEBCO, NOAA, National Geographic, Garmin, HERE, Geonames, and other contributors"});
-    var oceanRef=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}",{
-      maxZoom:19, maxNativeZoom:16, zIndex:2});
-    layer=L.layerGroup([oceanBase,oceanRef]);
-    watchLayer=oceanBase;
   }else{
     layer=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{
       maxZoom:19, zIndex:1, attribution:"Imagery &copy; Esri, Maxar, Earthstar Geographics"});
-    watchLayer=layer;
   }
   // If base tiles fail en masse, fall back to Esri's street map so the
   // chart never sits blank.
   var errors=0, fellBack=false;
-  watchLayer.on("tileerror",function(){
+  layer.on("tileerror",function(){
     errors++;
     if(errors>=6 && !fellBack && baseLayer===layer){
       fellBack=true;
@@ -574,15 +774,45 @@ function makeBaseLayer(){
       baseLayer=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{
         maxZoom:19, zIndex:1,
         attribution:"Tiles &copy; Esri — Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom"});
-      baseLayer.addTo(map); bringBaseToBack();
+      baseLayer.addTo(map);
       notice("Chart tiles weren't loading, so the map switched to a backup street map. Buoys and your route still work.");
     }
   });
   return layer;
 }
+function makeLabelsLayer(){
+  var url = base==="chart"
+    ? "https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}"
+    : "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+  return L.tileLayer(url,{maxZoom:19, maxNativeZoom:16, zIndex:6});
+}
+function rebuildBase(){
+  if(!map) return;
+  if(baseLayer) map.removeLayer(baseLayer);
+  if(labelsLayer) map.removeLayer(labelsLayer);
+  baseLayer=makeBaseLayer(); baseLayer.addTo(map);
+  labelsLayer=makeLabelsLayer();
+  if(labelsOn) labelsLayer.addTo(map);
+}
+function applyLabels(){
+  if(!map||!labelsLayer) return;
+  if(labelsOn) labelsLayer.addTo(map); else map.removeLayer(labelsLayer);
+}
+function setBase(b){
+  if(base!==b){ base=b; rebuildBase(); }
+  syncControls();
+}
+function toggleBuoys(){
+  seamarks=!seamarks;
+  if(map){
+    if(seamarks){ seamarkLayer=makeSeamarkLayer(); seamarkLayer.addTo(map); }
+    else if(seamarkLayer){ map.removeLayer(seamarkLayer); seamarkLayer=null; }
+  }
+  syncControls();
+}
 function makeSeamarkLayer(){
   var layer=L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",{
-    maxZoom:18, zIndex:3,
+    maxZoom:18, zIndex:5,
     attribution:'Seamarks &copy; <a href="https://www.openseamap.org" target="_blank" rel="noopener">OpenSeaMap</a>'});
   var errors=0;
   layer.on("tileerror",function(){
@@ -599,15 +829,22 @@ function makeSeamarkLayer(){
 }
 function initMap(){
   if(typeof L==="undefined"){
-    $("maphint").textContent="The chart library couldn't load — check your connection and reload. Saved trips and places below still work.";
+    $("maphint").textContent="The chart library couldn't load — check your connection and reload. Saved trips and places still work.";
     return;
   }
-  map=L.map("map",{zoomControl:true}).setView([30.42,-88.05],10);
+  map=L.map("map",{zoomControl:false}).setView([30.42,-88.05],10);
+  L.control.zoom({position:"bottomright"}).addTo(map);
   baseLayer=makeBaseLayer(); baseLayer.addTo(map);
+  labelsLayer=makeLabelsLayer(); if(labelsOn) labelsLayer.addTo(map);
   seamarkLayer=makeSeamarkLayer(); seamarkLayer.addTo(map);
   overlay=L.layerGroup().addTo(map);
+  trackLayer=L.layerGroup().addTo(map);
+  anchorLayer=L.layerGroup().addTo(map);
+  gpsLayer=L.layerGroup().addTo(map);
+  simLayer=L.layerGroup().addTo(map);
   map.on("click",function(e){ onMapTap({lat:e.latlng.lat,lng:e.latlng.lng}); });
-  drawOverlay();
+  map.on("dragstart",function(){ if(follow){ follow=false; syncControls(); } });
+  drawOverlay(); drawTrack(); drawAnchor();
 }
 function onMapTap(p){
   if(mode==="place"){
@@ -628,38 +865,64 @@ function drawOverlay(){
   overlay.clearLayers();
   if(waypoints.length>1){
     var latlngs=waypoints.map(function(p){return [p.lat,p.lng];});
-    L.polyline(latlngs,{color:"#ffffff",weight:8,opacity:.85}).addTo(overlay);
-    L.polyline(latlngs,{color:"#e4572e",weight:4,opacity:1}).addTo(overlay);
+    L.polyline(latlngs,{color:"#ffffff",weight:9,opacity:.85,interactive:false}).addTo(overlay);
+    var line=L.polyline(latlngs,{color:"#e4572e",weight:5,opacity:1,bubblingMouseEvents:false}).addTo(overlay);
+    line.on("click",function(e){
+      var p={lat:e.latlng.lat,lng:e.latlng.lng};
+      if(mode==="place") onMapTap(p); else insertWaypoint(p);
+    });
     distanceMarkers(waypoints,units).forEach(function(m){
       L.marker([m.pt.lat,m.pt.lng],{icon:divIcon("mile-pin",m.label,24),interactive:false}).addTo(overlay);
     });
   }
   waypoints.forEach(function(p,i){
-    var marker=L.marker([p.lat,p.lng],{icon:divIcon("wp-pin",String(i+1),34),draggable:true}).addTo(overlay);
+    var marker=L.marker([p.lat,p.lng],{icon:divIcon("wp-pin",String(i+1),38),
+      draggable:true,bubblingMouseEvents:false}).addTo(overlay);
     marker.on("dragend",function(){
       var ll=marker.getLatLng();
       var next=waypoints.slice(); next[i]={lat:ll.lat,lng:ll.lng};
       setRoute(next);
     });
-    marker.on("click",function(){ /* keep map tap from adding under the pin */ });
+    marker.on("click",function(){ if(mode==="route") openSheet("route",true); });
+    marker.on("contextmenu",function(){ deleteWaypoint(i); });
   });
   store.places.forEach(function(place){
     var marker=L.marker([place.lat,place.lng],{
-      icon:divIcon("place-pin","<i>"+KIND_GLYPH[place.kind]+"</i>",32)}).addTo(overlay);
+      icon:divIcon("place-pin","<i>"+KIND_GLYPH[place.kind]+"</i>",32),
+      bubblingMouseEvents:false}).addTo(overlay);
     marker.on("click",function(){ selectPlace(place.id); });
   });
   if(placeDraft){
     L.marker([placeDraft.lat,placeDraft.lng],{icon:divIcon("draft-pin","",26),interactive:false}).addTo(overlay);
   }
-  if(gps){
-    L.marker([gps.lat,gps.lng],{icon:divIcon("gps-dot","",22),interactive:false}).addTo(overlay);
+}
+function deleteWaypoint(i){
+  if(i<0||i>=waypoints.length) return;
+  setRoute(waypoints.filter(function(_,k){return k!==i;}));
+  notice("Waypoint "+(i+1)+" deleted. Undo is in the Route sheet.");
+}
+function insertWaypoint(p){
+  if(waypoints.length<2){ setRoute(waypoints.concat([p])); return; }
+  var kx=Math.cos(p.lat*Math.PI/180), best=0, bd=Infinity;
+  for(var i=1;i<waypoints.length;i++){
+    var a=waypoints[i-1], b=waypoints[i];
+    var ax=a.lng*kx, ay=a.lat, bx=b.lng*kx, by=b.lat, px=p.lng*kx, py=p.lat;
+    var dx=bx-ax, dy=by-ay, len2=dx*dx+dy*dy;
+    var t=len2?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/len2)):0;
+    var ex=ax+t*dx-px, ey=ay+t*dy-py, d=ex*ex+ey*ey;
+    if(d<bd){ bd=d; best=i; }
   }
+  var next=waypoints.slice(); next.splice(best,0,p);
+  setRoute(next);
+  notice("Waypoint inserted — drag it to fine-tune.");
 }
 
 /* ================= route ================= */
 function setRoute(next){
   routeHistory.push(waypoints); if(routeHistory.length>30) routeHistory.shift();
   waypoints=next;
+  stopSim();
+  resetNavTarget();
   drawOverlay(); renderRoute();
 }
 function legs(){
@@ -683,12 +946,26 @@ function renderRoute(){
     waypoints.length+" waypoints · numbers on the line mark each "+(units==="nautical"?"nautical mile":"mile");
   var hrs = kt && waypoints.length>1 ? total/kt : null;
   $("run-time").textContent = hrs ? fmtDuration(hrs) : "—";
-  $("eta").textContent = hrs ? new Date(Date.now()+hrs*3600000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}) : "—";
+  var etaTxt = hrs ? new Date(Date.now()+hrs*3600000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}) : "—";
+  $("eta").textContent = etaTxt;
+  var gph=parseFloat($("fuel-gph").value);
+  $("fuel-est").textContent = (hrs && !isNaN(gph) && gph>0) ? (hrs*gph).toFixed(1)+" gal" : "—";
+  $("wp-count").textContent = String(waypoints.length);
+  var chip=$("route-chip");
+  if(waypoints.length>1){
+    chip.textContent = fmtDist(total,units)+(hrs?" · "+fmtDuration(hrs)+" · ETA "+etaTxt:"")+" — tap for route";
+    chip.classList.remove("hidden");
+  }else chip.classList.add("hidden");
   $("legs").innerHTML = legs().map(function(l){
     return "<li><span>Leg "+l.from+" → "+l.to+"</span><span><strong>"+fmtDist(l.nm,units)+
-      "</strong> · "+String(Math.round(l.brg)).padStart(3,"0")+"° true</span></li>";
+      "</strong> · "+String(Math.round(l.brg)).padStart(3,"0")+'° true</span>'+
+      '<button class="legdel" data-delwp="'+(l.to-1)+'" aria-label="Delete waypoint '+l.to+'">✕</button></li>';
   }).join("");
+  Array.prototype.forEach.call($("legs").querySelectorAll("[data-delwp]"),function(b){
+    b.addEventListener("click",function(){ deleteWaypoint(Number(b.getAttribute("data-delwp"))); });
+  });
   renderStops();
+  updateHud();
 }
 function renderStops(){
   var wrap=$("stops-wrap");
@@ -710,21 +987,30 @@ function saveCurrentRoute(){
   var name=$("route-name").value.trim();
   if(!name){ notice("Give the trip a name first — like “Ramp to Dauphin Island”."); $("route-name").focus(); return; }
   if(waypoints.length<2){ notice("Tap the chart to plot at least two waypoints first."); return; }
+  var existing=store.routes.find(function(r){return r.id===loadedRouteId;});
   var rec={ id:loadedRouteId||uid(), name:name, waypoints:waypoints,
             speed:parseFloat($("speed").value)||null, units:units,
             placeIds:attachedPlaceIds.slice(), updatedAt:new Date().toISOString() };
+  var snap=currentTrackSnapshot();
+  if(snap) rec.track=snap;
+  else if(existing && existing.track) rec.track=existing.track;
+  routeTrack=rec.track||null;
   var i=store.routes.findIndex(function(r){return r.id===rec.id;});
   if(i>=0) store.routes[i]=rec; else store.routes.unshift(rec);
   loadedRouteId=rec.id;
   saveStore(); renderTrips();
-  notice(syncCode ? "Trip saved — syncing to your other devices." : "Trip saved on this device. Set a sync code on the Trips tab to carry it to your other devices.");
+  notice((rec.track?"Trip saved with its recorded track. ":"Trip saved. ")+
+    (syncCode ? "Syncing to your other devices." : "Set a sync code on the Trips tab to carry it to your other devices."));
 }
 function loadRoute(r){
   loadedRouteId=r.id; attachedPlaceIds=(r.placeIds||[]).slice();
+  routeTrack=r.track||null; viewingTrackId=null;
   $("route-name").value=r.name;
   if(r.units && r.units!==units) setUnits(r.units,true);
   if(r.speed) $("speed").value=String(r.speed);
   setRoute(r.waypoints.slice());
+  drawTrack();
+  closeSheets();
   switchTab("navigate");
   if(map && r.waypoints.length>1)
     map.fitBounds(L.latLngBounds(r.waypoints.map(function(p){return [p.lat,p.lng];})).pad(0.15));
@@ -745,6 +1031,7 @@ function setUnits(u,keepSpeed){
 /* ================= places ================= */
 function showPlaceForm(){
   $("place-form").classList.remove("hidden");
+  openSheet("places",true);
   $("place-form-title").textContent = editingPlaceId ? "Edit place" : "Save this place";
   $("place-coords").textContent = placeDraft ? fmtCoords(placeDraft) : "";
   renderKinds();
@@ -776,13 +1063,13 @@ function savePlace(){
   selectedPlaceId=rec.id;
   hidePlaceForm(); setMode("route");
   renderPlaces(); renderStops(); renderPlaceDetail(); drawOverlay();
+  openSheet("places",true);
   notice(syncCode ? "Place saved — syncing to your other devices." : "Place saved on this device.");
 }
 function selectPlace(id){
   selectedPlaceId=id;
   renderPlaceDetail();
-  var el=$("place-detail");
-  if(!el.classList.contains("hidden")) el.scrollIntoView({behavior:"smooth",block:"nearest"});
+  openSheet("places",true);
 }
 function renderPlaceDetail(){
   var el=$("place-detail");
@@ -830,6 +1117,7 @@ function routeToPlace(place){
   else setRoute([dest]);
   if(attachedPlaceIds.indexOf(place.id)<0) attachedPlaceIds.push(place.id);
   renderStops();
+  closeSheets();
   switchTab("navigate");
   notice(gps ? "Route plotted from your position to "+place.name+". Tap the chart to add bends around shoals."
              : "Added "+place.name+" to the route. Tap the chart to add waypoints along the way.");
@@ -839,15 +1127,17 @@ function routeToPlace(place){
 function setGps(on){
   gpsOn=on;
   if(on){
+    follow=true;
     if(!("geolocation" in navigator)){
-      gpsError("This device/browser doesn't offer GPS location."); gpsOn=false; syncControls(); return;
+      gpsError("This device/browser doesn't offer GPS location."); gpsOn=false; syncControls(); updateHud(); return;
     }
     gpsWatch=navigator.geolocation.watchPosition(function(pos){
       gpsError("");
       gps={ lat:pos.coords.latitude, lng:pos.coords.longitude,
+            acc:pos.coords.accuracy,
             speedKt:pos.coords.speed!=null ? pos.coords.speed*1.94384 : null,
             heading:pos.coords.heading };
-      renderGps(); drawOverlay();
+      updateGpsMarker(); updateHud(); onTrackPoint(); checkAnchor();
       if(follow && map) map.panTo([gps.lat,gps.lng]);
     },function(err){
       gpsError("GPS: "+err.message+". Check location permission for this browser/site.");
@@ -855,22 +1145,31 @@ function setGps(on){
   }else{
     if(gpsWatch!=null) navigator.geolocation.clearWatch(gpsWatch);
     gpsWatch=null; follow=false;
+    if(track.recording) toggleTrack();
+    stopBeep();
+    $("anchor-banner").classList.add("hidden");
   }
-  syncControls(); renderGps();
+  syncControls(); updateHud();
+}
+function updateGpsMarker(){
+  if(!map||!gpsLayer) return;
+  gpsLayer.clearLayers();
+  if(!gps) return;
+  if(gps.acc && gps.acc>25)
+    L.circle([gps.lat,gps.lng],{radius:gps.acc,color:"#1a73e8",weight:1,
+      fillColor:"#1a73e8",fillOpacity:.12,interactive:false}).addTo(gpsLayer);
+  var hdg=(gps.heading!=null && !isNaN(gps.heading)) ? gps.heading : null;
+  var html='<div class="gps-wrap">'+
+    (hdg!=null?'<div class="gps-arrow" style="transform:rotate('+hdg+'deg)"></div>':"")+
+    '<div class="gps-core"></div></div>';
+  L.marker([gps.lat,gps.lng],{icon:L.divIcon({className:"",html:html,iconSize:[42,42],iconAnchor:[21,21]}),
+    interactive:false}).addTo(gpsLayer);
 }
 function gpsError(msg){
   var el=$("gpserror");
   el.textContent=msg; el.classList.toggle("hidden",!msg);
 }
-function renderGps(){
-  $("gpsrow").classList.toggle("hidden",!gpsOn);
-  if(!gps){ $("gpsread").textContent="Waiting for GPS fix…"; return; }
-  var s=fmtCoords(gps);
-  if(gps.speedKt!=null)
-    s+=" · "+(units==="nautical"?gps.speedKt:gps.speedKt/NM_PER_MI).toFixed(1)+" "+(units==="nautical"?"kn":"mph");
-  if(gps.heading!=null && !isNaN(gps.heading)) s+=" · "+Math.round(gps.heading)+"°";
-  $("gpsread").textContent=s;
-}
+function renderGps(){ updateHud(); }
 
 /* ================= controls & tabs ================= */
 function setMode(m){
@@ -880,18 +1179,29 @@ function setMode(m){
     : "Tap the chart to add waypoints · drag a pin to move it";
   syncControls();
 }
+function setToggle(id,on){
+  var b=$(id); if(!b) return;
+  b.setAttribute("aria-pressed",String(on));
+  var st=b.querySelector(".state"); if(st) st.textContent=on?"On":"Off";
+}
 function syncControls(){
-  $("btn-base").textContent = base==="chart" ? "Satellite view" : "Chart view";
-  $("btn-base").setAttribute("aria-pressed",String(base==="satellite"));
-  $("btn-seamarks").textContent = "Buoys "+(seamarks?"on":"off");
-  $("btn-seamarks").setAttribute("aria-pressed",String(seamarks));
+  setToggle("tg-gps",gpsOn);
+  setToggle("tg-chart",base==="chart");
+  setToggle("tg-satellite",base==="satellite");
+  setToggle("tg-buoy",seamarks);
+  setToggle("tg-radar",radarOn);
+  setToggle("tg-labels",labelsOn);
+  setToggle("tg-night",night);
   $("btn-place-mode").setAttribute("aria-pressed",String(mode==="place"));
-  $("btn-gps").textContent = "GPS "+(gpsOn?"on":"off");
-  $("btn-gps").setAttribute("aria-pressed",String(gpsOn));
   $("btn-follow").textContent = "Follow "+(follow?"on":"off");
   $("btn-follow").setAttribute("aria-pressed",String(follow));
+  $("thumb-gps").setAttribute("aria-pressed",String(gpsOn));
+  ["layers","route","places","more"].forEach(function(n){
+    $("thumb-"+n).setAttribute("aria-pressed",String(openSheetName===n));
+  });
 }
 function switchTab(tab){
+  if(tab!=="navigate") closeSheets();
   ["navigate","trips","compare"].forEach(function(t){
     $("tab-"+t).classList.toggle("hidden",t!==tab);
     $("tabbtn-"+t).setAttribute("aria-selected",String(t===tab));
@@ -963,6 +1273,7 @@ function renderTrips(){
     return '<article class="trip"><div class="flexbetween" style="align-items:flex-start"><div><h3>'+esc(r.name)+
       '</h3><p class="dim num" style="margin:0">'+fmtDist(nm,ru)+" · "+r.waypoints.length+" waypoints"+
       (hrs?" · about "+fmtDuration(hrs)+" at "+r.speed+" "+(ru==="nautical"?"kn":"mph"):"")+
+      (r.track?" · recorded track "+fmtDist(r.track.distNm||0,ru):"")+
       '</p></div><div style="display:flex;gap:8px"><button class="signalbtn" data-open="'+r.id+'">Open trip</button>'+
       '<button class="iconbtn" data-delroute="'+r.id+'" aria-label="Delete trip '+esc(r.name)+'">Delete</button></div></div>'+
       (stops.length
@@ -977,6 +1288,20 @@ function renderTrips(){
   bindListButtons(el);
 }
 function renderPlaces(){
+  var quick=$("places-quick");
+  if(quick){
+    quick.innerHTML = store.places.length
+      ? '<h3 style="margin:18px 0 0">Your places</h3>'+store.places.map(function(p){
+          var d = gps ? fmtDist(distNm(gps,p),units)+" · "+
+            String(Math.round(bearingDeg(gps,p))).padStart(3,"0")+"°" : KIND_LABEL[p.kind];
+          return '<button class="quickplace" data-quick="'+p.id+'"><span>'+KIND_GLYPH[p.kind]+" "+
+            esc(p.name)+'</span><span class="dim small num">'+d+"</span></button>";
+        }).join("")
+      : '<p class="dim">No places saved yet — drop your first camp, ramp, or fishing spot.</p>';
+    Array.prototype.forEach.call(quick.querySelectorAll("[data-quick]"),function(b){
+      b.addEventListener("click",function(){ selectPlace(b.getAttribute("data-quick")); });
+    });
+  }
   var el=$("places-list");
   if(!store.places.length){
     el.innerHTML='<div class="placecard"><p style="margin:0">Nothing saved yet. Tap “Drop a new place”, tap the chart where it is, and name it.</p></div>';
@@ -1044,9 +1369,19 @@ function exportGpx(){
       return '    <rtept lat="'+p.lat+'" lon="'+p.lng+'"><name>'+(i+1)+"</name></rtept>";
     }).join("\n")+"\n  </rte>";
   }).join("\n");
+  var routeTrks=store.routes.filter(function(r){return r.track&&r.track.points;}).map(function(r){
+    return "  <trk><name>"+esc(r.name)+" (recorded track)</name><trkseg>\n"+r.track.points.map(function(p){
+      return '    <trkpt lat="'+p.lat+'" lon="'+p.lng+'"></trkpt>';
+    }).join("\n")+"\n  </trkseg></trk>";
+  }).join("\n");
+  var trks=savedTracks.map(function(t){
+    return "  <trk><name>"+esc(t.name)+"</name><trkseg>\n"+t.points.map(function(p){
+      return '    <trkpt lat="'+p.lat+'" lon="'+p.lng+'"></trkpt>';
+    }).join("\n")+"\n  </trkseg></trk>";
+  }).join("\n");
   download("water-navigation.gpx",
     '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Water Navigation App" xmlns="http://www.topografix.com/GPX/1/1">\n'+
-    wpts+"\n"+rtes+"\n</gpx>\n","application/gpx+xml");
+    wpts+"\n"+rtes+"\n"+routeTrks+"\n"+trks+"\n</gpx>\n","application/gpx+xml");
   notice("GPX exported — most chart apps (Navionics, C-MAP, i-Boating) can import it.");
 }
 function importBackup(file){
@@ -1078,15 +1413,15 @@ var CRITERIA=["Price","Chart quality","Inland / river coverage","Route planning 
 var APPS=[
  {name:"Ours (this app)",tag:"Free, built for Bruce's waters",ours:true,rows:{
   "Price":"Free. No subscription, nothing expires.",
-  "Chart quality":"Esri ocean chart base (or satellite) + OpenSeaMap buoys & seamarks. No depth contours — the big gap vs. paid charts.",
+  "Chart quality":"Esri ocean chart base (or satellite) + OpenSeaMap buoys, labels toggle, red night mode. No depth contours — the big gap vs. paid charts.",
   "Inland / river coverage":"Works the same on Mobile/Tensaw/Alabama River and lakes; distance markers every mile. No river depth/shoal data.",
-  "Route planning & auto-routing":"Tap-to-plot waypoints, leg distance + true bearing, ETA. Manual only — no auto-routing around shoals.",
-  "On-water navigation":"GPS position, follow mode, speed/heading readout. No track recording, anchor alarm, or AIS.",
-  "Tides & weather":"NOAA tide predictions (Dauphin Island / Mobile State Docks). No weather layer yet.",
+  "Route planning & auto-routing":"Tap-to-plot, insert/delete/drag waypoints, leg distance + bearing, ETA and fuel estimate. Manual only — no auto-routing around shoals.",
+  "On-water navigation":"Glanceable HUD (speed, course, distance/bearing to next waypoint, remaining, ETA), follow mode with heading arrow, track recording, anchor alarm. No AIS.",
+  "Tides & weather":"NOAA tide predictions (Dauphin Island / Mobile State Docks) + live RainViewer rain radar overlay. No wind/forecast layer.",
   "Offline use":"Needs signal for chart tiles — a real weakness upriver and offshore.",
   "Phone + computer":"Runs in any phone or computer browser, separate from Muse; Add to Home Screen for one-tap access. Saved trips/places sync across devices with a private sync code (hosted sync); backup/GPX export too.",
   "Saved places & camping":"Unlimited named camp/ramp/fishing/fuel pins with notes, attached to trips as stops. Built for exactly this.",
-  "Ease of use":"Big buttons, one job per screen, readable in glare."}},
+  "Ease of use":"Full-screen chart, bottom thumb bar, slide-up sheets, big sunlight-readable type, night mode for dawn/dusk."}},
  {name:"Navionics Boating",tag:"Best overall",rows:{
   "Price":"$49.99/yr U.S. & Canada (Garmin, verified live). No usable free tier.",
   "Chart quality":"Excellent — 1-ft SonarChart contours, relief & satellite shading, NOAA charts. Contours can be interpolated, not survey truth.",
@@ -1222,6 +1557,368 @@ function renderLogs(){
   });
 }
 
+
+/* ================= sheets, HUD, radar, track, anchor ================= */
+function openSheet(name,force){
+  if(openSheetName===name && !force){ closeSheets(); return; }
+  ["layers","route","places","more"].forEach(function(n){
+    $("sheet-"+n).classList.toggle("hidden",n!==name);
+  });
+  openSheetName=name;
+  if(name==="places") renderPlaces();
+  if(name==="route") renderRoute();
+  if(name==="more"){ renderTracks(); updateTrackUI(); updateAnchorUI(); renderSyncUI(); }
+  syncControls();
+}
+function closeSheets(){
+  ["layers","route","places","more"].forEach(function(n){
+    var el=$("sheet-"+n); if(el) el.classList.add("hidden");
+  });
+  openSheetName=null;
+  syncControls();
+}
+function resetNavTarget(){
+  if(waypoints.length<2){ navTargetIdx=null; return; }
+  if(gps){
+    var best=0, bd=Infinity;
+    waypoints.forEach(function(p,i){ var d=distNm(gps,p); if(d<bd){bd=d;best=i;} });
+    navTargetIdx=Math.min(best+1,waypoints.length-1);
+  }else navTargetIdx=1;
+}
+function updateHud(){
+  var hud=$("hud"); if(!hud) return;
+  hud.classList.toggle("hidden",!gpsOn);
+  $("btn-center").classList.toggle("hidden",!gpsOn);
+  if(!gpsOn) return;
+  $("hud-speed-lab").textContent="Speed "+(units==="nautical"?"kn":"mph");
+  if(!gps){
+    $("hud-speed").textContent="—"; $("hud-course").textContent="—";
+    $("hud-towp").textContent="No fix"; $("hud-remain").textContent="—"; $("hud-eta").textContent="—";
+    return;
+  }
+  $("hud-speed").textContent = gps.speedKt!=null
+    ? (units==="nautical"?gps.speedKt:gps.speedKt/NM_PER_MI).toFixed(1) : "—";
+  $("hud-course").textContent = (gps.heading!=null && !isNaN(gps.heading))
+    ? String(Math.round(gps.heading)).padStart(3,"0")+"°" : "—";
+  if(waypoints.length<2){
+    $("hud-towp-lab").textContent="To waypoint";
+    $("hud-towp").textContent="No route";
+    $("hud-remain").textContent="—"; $("hud-eta").textContent="—";
+    return;
+  }
+  if(navTargetIdx==null || navTargetIdx>=waypoints.length) resetNavTarget();
+  var target=waypoints[navTargetIdx];
+  var dTarget=distNm(gps,target);
+  if(dTarget<0.03 && navTargetIdx<waypoints.length-1){
+    navTargetIdx++; target=waypoints[navTargetIdx]; dTarget=distNm(gps,target);
+    notice("Waypoint "+navTargetIdx+" reached — heading for waypoint "+(navTargetIdx+1)+".");
+  }
+  var remain=dTarget;
+  for(var i=navTargetIdx+1;i<waypoints.length;i++) remain+=distNm(waypoints[i-1],waypoints[i]);
+  $("hud-towp-lab").textContent="To WP "+(navTargetIdx+1);
+  $("hud-towp").textContent=fmtDist(dTarget,units)+" · "+
+    String(Math.round(bearingDeg(gps,target))).padStart(3,"0")+"°";
+  $("hud-remain").textContent=fmtDist(remain,units);
+  var kt=(gps.speedKt!=null && gps.speedKt>0.5) ? gps.speedKt : speedKt();
+  $("hud-eta").textContent = kt
+    ? new Date(Date.now()+remain/kt*3600000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})
+    : "—";
+}
+function toggleRadar(){
+  radarOn=!radarOn;
+  syncControls();
+  if(radarOn) enableRadar();
+  else if(radarLayer && map){ map.removeLayer(radarLayer); radarLayer=null; }
+}
+function enableRadar(){
+  if(!map) return;
+  var ctrl=("AbortController" in window) ? new AbortController() : null;
+  var timer=ctrl ? setTimeout(function(){ ctrl.abort(); },12000) : null;
+  fetch("https://api.rainviewer.com/public/weather-maps.json",
+        ctrl?{signal:ctrl.signal}:undefined)
+  .then(function(res){ if(!res.ok) throw new Error("RainViewer "+res.status); return res.json(); })
+  .then(function(data){
+    if(timer) clearTimeout(timer);
+    var past=(data.radar && data.radar.past) || [];
+    var frame=past[past.length-1];
+    if(!frame || !frame.path) throw new Error("no radar frame");
+    if(!radarOn) return;
+    if(radarLayer) map.removeLayer(radarLayer);
+    radarLayer=L.tileLayer("https://tilecache.rainviewer.com"+frame.path+"/256/{z}/{x}/{y}/2/1_1.png",{
+      maxZoom:18, opacity:.55, zIndex:3,
+      attribution:'Radar &copy; <a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a>'});
+    radarLayer.addTo(map);
+    $("radar-note").textContent="Rain radar frame from "+
+      new Date(frame.time*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+
+      " (RainViewer). Radar can lag real weather — check the official forecast too.";
+  }).catch(function(){
+    if(timer) clearTimeout(timer);
+    radarOn=false; syncControls();
+    notice("Rain radar couldn't load — check your signal and try again.");
+  });
+}
+function toggleNight(){
+  night=!night;
+  document.body.classList.toggle("night",night);
+  try{ localStorage.setItem("water-nav-night",night?"1":"0"); }catch(e){}
+  syncControls();
+}
+function persistTracks(){
+  try{ localStorage.setItem("water-nav-tracks-v1",JSON.stringify(savedTracks)); }catch(e){}
+}
+function toggleTrack(){
+  if(!track.recording){
+    if(!gpsOn) setGps(true);
+    track={recording:true,points:gps?[{lat:gps.lat,lng:gps.lng}]:[],distNm:0};
+    viewingTrackId=null;
+    notice(gps ? "Track recording — it'll draw your path as you move."
+               : "Track armed — recording starts with the first GPS fix.");
+  }else{
+    track.recording=false;
+    if(track.points.length>1){
+      var rec={ id:uid(),
+        name:"Track "+new Date().toLocaleDateString([],{month:"short",day:"numeric"})+" "+
+             new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}),
+        points:track.points, distNm:track.distNm, createdAt:new Date().toISOString() };
+      savedTracks.unshift(rec); viewingTrackId=rec.id; persistTracks();
+      var trip=store.routes.find(function(r){return r.id===loadedRouteId;});
+      if(trip){
+        trip.track={points:rec.points,distNm:rec.distNm,createdAt:rec.createdAt};
+        routeTrack=trip.track;
+        saveStore(); renderTrips();
+        notice("Track saved with trip “"+trip.name+"” — "+fmtDist(rec.distNm,units)+
+          (syncCode?", syncing with the trip.":"."));
+      }else{
+        notice("Track saved — "+fmtDist(rec.distNm,units)+
+          ". Open or save a trip and the track attaches to it.");
+      }
+    }else notice("Track stopped — too short to save.");
+    track.points=[]; track.distNm=0;
+  }
+  drawTrack(); updateTrackUI(); renderTracks();
+}
+function onTrackPoint(){
+  if(!track.recording || !gps) return;
+  var last=track.points[track.points.length-1];
+  if(!last){ track.points.push({lat:gps.lat,lng:gps.lng}); return; }
+  var d=distNm(last,gps);
+  if(d>=0.002){
+    track.distNm+=d;
+    track.points.push({lat:gps.lat,lng:gps.lng});
+    drawTrack(); updateTrackUI();
+  }
+}
+function drawTrack(){
+  if(!map||!trackLayer) return;
+  trackLayer.clearLayers();
+  var pts=null, color="#00a6c8";
+  if(track.recording && track.points.length>1) pts=track.points;
+  else if(viewingTrackId){
+    var t=savedTracks.find(function(x){return x.id===viewingTrackId;});
+    if(t){ pts=t.points; color="#9b5de5"; }
+  }
+  else if(routeTrack && routeTrack.points && routeTrack.points.length>1){
+    pts=routeTrack.points; color="#9b5de5";
+  }
+  if(pts && pts.length>1){
+    var ll=pts.map(function(p){return [p.lat,p.lng];});
+    L.polyline(ll,{color:"#ffffff",weight:7,opacity:.8,interactive:false}).addTo(trackLayer);
+    L.polyline(ll,{color:color,weight:4,opacity:1,interactive:false}).addTo(trackLayer);
+  }
+}
+function updateTrackUI(){
+  var btn=$("btn-track"); if(!btn) return;
+  btn.textContent = track.recording ? "Stop & save track" : "Start track";
+  var st=$("track-status");
+  if(track.recording)
+    st.textContent="Recording — "+fmtDist(track.distNm,units)+" so far. Keep the app open; GPS off stops and saves the track.";
+  var chip=$("track-chip");
+  chip.classList.toggle("hidden",!track.recording);
+  if(track.recording) chip.textContent="● REC "+fmtDist(track.distNm,units);
+}
+function renderTracks(){
+  var el=$("tracks-list"); if(!el) return;
+  if(!savedTracks.length){ el.innerHTML=""; return; }
+  el.innerHTML=savedTracks.map(function(t){
+    var showing=viewingTrackId===t.id;
+    return '<div class="listrow"><span>'+esc(t.name)+'<br><span class="dim small num">'+
+      fmtDist(t.distNm,units)+" · "+t.points.length+' points</span></span>'+
+      '<span class="rowbtns"><button data-track-show="'+t.id+'">'+(showing?"Hide":"Show")+"</button>"+
+      '<button data-track-del="'+t.id+'" aria-label="Delete '+esc(t.name)+'">Delete</button></span></div>';
+  }).join("");
+  Array.prototype.forEach.call(el.querySelectorAll("[data-track-show]"),function(b){
+    b.addEventListener("click",function(){
+      var id=b.getAttribute("data-track-show");
+      viewingTrackId = viewingTrackId===id ? null : id;
+      drawTrack(); renderTracks();
+      if(viewingTrackId){
+        var t=savedTracks.find(function(x){return x.id===id;});
+        if(t && map && t.points.length>1)
+          map.fitBounds(L.latLngBounds(t.points.map(function(p){return [p.lat,p.lng];})).pad(0.15));
+        closeSheets();
+      }
+    });
+  });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-track-del]"),function(b){
+    b.addEventListener("click",function(){
+      var id=b.getAttribute("data-track-del");
+      savedTracks=savedTracks.filter(function(x){return x.id!==id;});
+      if(viewingTrackId===id) viewingTrackId=null;
+      persistTracks(); drawTrack(); renderTracks();
+      notice("Track deleted.");
+    });
+  });
+}
+function setAnchor(){
+  var radiusFt=parseFloat($("anchor-radius").value);
+  if(isNaN(radiusFt) || radiusFt<30) radiusFt=150;
+  var pos = gps ? {lat:gps.lat,lng:gps.lng}
+                : (map ? {lat:map.getCenter().lat,lng:map.getCenter().lng} : null);
+  if(!pos) return;
+  anchor={lat:pos.lat,lng:pos.lng,radiusFt:radiusFt};
+  anchorSilenced=false;
+  if(!gpsOn) setGps(true);
+  initAudio();
+  drawAnchor(); updateAnchorUI(); checkAnchor();
+  notice("Anchor alarm set — "+radiusFt+" ft radius"+(gps?"":" at chart center; GPS is starting")+".");
+}
+function clearAnchor(){
+  anchor=null; anchorSilenced=false;
+  stopBeep();
+  $("anchor-banner").classList.add("hidden");
+  drawAnchor(); updateAnchorUI();
+  notice("Anchor alarm cleared.");
+}
+function drawAnchor(){
+  if(!map||!anchorLayer) return;
+  anchorLayer.clearLayers();
+  if(!anchor) return;
+  L.circle([anchor.lat,anchor.lng],{radius:anchor.radiusFt*0.3048,color:"#b3381e",
+    weight:3,fillColor:"#b3381e",fillOpacity:.08,interactive:false}).addTo(anchorLayer);
+  L.marker([anchor.lat,anchor.lng],{icon:divIcon("anchor-pin","⚓",36),interactive:false}).addTo(anchorLayer);
+}
+function updateAnchorUI(driftFt){
+  var el=$("anchor-status"); if(!el) return;
+  el.textContent = anchor
+    ? "Anchor set · alarm radius "+anchor.radiusFt+" ft"+
+      (driftFt!=null ? " · you've drifted "+Math.round(driftFt)+" ft" : " · waiting for GPS")+
+      ". Keep the app open with GPS on."
+    : "No anchor set. Set one at your GPS position (or the chart center) and the app sounds off if you drift beyond the radius. Needs a live GPS fix and the app open.";
+}
+function checkAnchor(){
+  if(!anchor || !gps) return;
+  var driftFt=distNm(anchor,gps)*6076.12;
+  updateAnchorUI(driftFt);
+  if(driftFt>anchor.radiusFt){
+    $("anchor-drift").textContent=Math.round(driftFt)+" ft (radius "+anchor.radiusFt+" ft)";
+    $("anchor-banner").classList.remove("hidden");
+    if(!anchorSilenced) startBeep();
+  }else{
+    $("anchor-banner").classList.add("hidden");
+    stopBeep();
+    anchorSilenced=false;
+  }
+}
+function initAudio(){
+  try{
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==="suspended") audioCtx.resume();
+  }catch(e){}
+}
+function beepOnce(){
+  if(!audioCtx) return;
+  try{
+    var o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.frequency.value=880; o.type="sine";
+    g.gain.setValueAtTime(.18,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.35);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+.4);
+  }catch(e){}
+}
+function startBeep(){
+  initAudio();
+  if(beepTimer) return;
+  beepOnce();
+  beepTimer=setInterval(beepOnce,1400);
+}
+function stopBeep(){
+  if(beepTimer){ clearInterval(beepTimer); beepTimer=null; }
+}
+
+
+function currentTrackSnapshot(){
+  if(track.recording && track.points.length>1)
+    return {points:track.points.slice(),distNm:track.distNm,createdAt:new Date().toISOString()};
+  if(viewingTrackId){
+    var t=savedTracks.find(function(x){return x.id===viewingTrackId;});
+    if(t) return {points:t.points,distNm:t.distNm,createdAt:t.createdAt};
+  }
+  if(routeTrack) return routeTrack;
+  if(savedTracks.length){
+    var last=savedTracks[0];
+    /* Only auto-attach a just-recorded track, never an old unrelated one. */
+    if(Date.now()-new Date(last.createdAt).getTime() < 6*3600000)
+      return {points:last.points,distNm:last.distNm,createdAt:last.createdAt};
+  }
+  return null;
+}
+function simPositionAt(distNmAlong){
+  var acc=0;
+  for(var i=1;i<waypoints.length;i++){
+    var leg=distNm(waypoints[i-1],waypoints[i]);
+    if(acc+leg>=distNmAlong || i===waypoints.length-1){
+      var f=leg>0?Math.max(0,Math.min(1,(distNmAlong-acc)/leg)):0;
+      var a=waypoints[i-1], b=waypoints[i];
+      return { lat:a.lat+(b.lat-a.lat)*f, lng:a.lng+(b.lng-a.lng)*f,
+               course:bearingDeg(a,b), leg:i };
+    }
+    acc+=leg;
+  }
+  var last=waypoints[waypoints.length-1];
+  return {lat:last.lat,lng:last.lng,course:0,leg:waypoints.length-1};
+}
+function startSim(){
+  if(waypoints.length<2){ notice("Plot at least two waypoints first, then preview the route."); return; }
+  if(!map){ notice("The chart isn't loaded, so the preview can't run."); return; }
+  stopSim();
+  var total=totalNm(), kt=speedKt()||18;
+  sim={dist:0,total:total,kt:kt,timer:null};
+  closeSheets();
+  $("sim-banner").classList.remove("hidden");
+  var step=total/150; /* about 15 seconds end to end */
+  var tick=function(){
+    if(!sim) return;
+    sim.dist=Math.min(sim.total,sim.dist+step);
+    var pos=simPositionAt(sim.dist);
+    simLayer.clearLayers();
+    L.marker([pos.lat,pos.lng],{icon:L.divIcon({className:"",
+      html:'<div class="sim-boat" style="transform:rotate('+pos.course+'deg)">▲</div>',
+      iconSize:[38,38],iconAnchor:[19,19]}),interactive:false}).addTo(simLayer);
+    map.panTo([pos.lat,pos.lng]);
+    var remain=sim.total-sim.dist;
+    $("sim-text").textContent="Preview · leg "+pos.leg+" of "+(waypoints.length-1)+
+      " · course "+String(Math.round(pos.course)).padStart(3,"0")+"° · "+
+      fmtDist(remain,units)+" to go · run time "+fmtDuration(sim.dist/sim.kt)+
+      " of "+fmtDuration(sim.total/sim.kt)+" at "+
+      (units==="nautical"?sim.kt:sim.kt/NM_PER_MI).toFixed(0)+" "+(units==="nautical"?"kn":"mph");
+    if(sim.dist>=sim.total){
+      var doneTotal=sim.total, doneKt=sim.kt;
+      stopSim();
+      notice("Preview finished — "+fmtDist(doneTotal,units)+", about "+
+        fmtDuration(doneTotal/doneKt)+" at cruise speed.");
+    }
+  };
+  tick();
+  if(sim) sim.timer=setInterval(tick,100);
+}
+function stopSim(){
+  if(sim && sim.timer) clearInterval(sim.timer);
+  sim=null;
+  var banner=$("sim-banner"); if(banner) banner.classList.add("hidden");
+  if(simLayer) simLayer.clearLayers();
+}
+
 /* ================= wiring & init ================= */
 function init(){
   ["navigate","trips","compare"].forEach(function(t){
@@ -1236,32 +1933,55 @@ function init(){
       if(map) map.setView([j.lat,j.lng],j.zoom);
     });
   });
-  $("btn-base").addEventListener("click",function(){
-    base = base==="chart" ? "satellite" : "chart";
-    if(map&&baseLayer){ map.removeLayer(baseLayer); baseLayer=makeBaseLayer(); baseLayer.addTo(map); bringBaseToBack(); }
-    syncControls();
+  $("thumb-gps").addEventListener("click",function(){
+    if(gpsOn && gps && map){
+      follow=true; syncControls();
+      map.setView([gps.lat,gps.lng],Math.max(map.getZoom(),14));
+    }else if(!gpsOn) setGps(true);
+    else notice("Waiting for a GPS fix…");
   });
-  $("btn-seamarks").addEventListener("click",function(){
-    seamarks=!seamarks;
-    if(map){
-      if(seamarks){ seamarkLayer=makeSeamarkLayer(); seamarkLayer.addTo(map); }
-      else if(seamarkLayer){ map.removeLayer(seamarkLayer); seamarkLayer=null; }
-    }
-    syncControls();
+  ["layers","route","places","more"].forEach(function(n){
+    $("thumb-"+n).addEventListener("click",function(){ openSheet(n); });
   });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-close]"),function(b){
+    b.addEventListener("click",closeSheets);
+  });
+  document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeSheets(); });
+  $("tg-gps").addEventListener("click",function(){ setGps(!gpsOn); });
+  $("tg-chart").addEventListener("click",function(){ setBase("chart"); });
+  $("tg-satellite").addEventListener("click",function(){ setBase("satellite"); });
+  $("tg-buoy").addEventListener("click",toggleBuoys);
+  $("tg-radar").addEventListener("click",toggleRadar);
+  $("tg-labels").addEventListener("click",function(){
+    labelsOn=!labelsOn; applyLabels(); syncControls();
+  });
+  $("tg-night").addEventListener("click",toggleNight);
   $("btn-place-mode").addEventListener("click",function(){
-    setMode(mode==="place"?"route":"place");
-    if(mode==="place") notice("Tap the chart where the place is, then name it.");
+    if(mode==="place"){ setMode("route"); }
+    else{ setMode("place"); closeSheets(); notice("Tap the chart where the place is, then name it."); }
   });
-  $("btn-gps").addEventListener("click",function(){ setGps(!gpsOn); });
   $("btn-center").addEventListener("click",function(){
-    if(gps&&map) map.setView([gps.lat,gps.lng],Math.max(map.getZoom(),13));
+    if(gps&&map){ follow=true; syncControls(); map.setView([gps.lat,gps.lng],Math.max(map.getZoom(),14)); }
     else notice("Still waiting for a GPS fix.");
   });
   $("btn-follow").addEventListener("click",function(){
     follow=!follow; syncControls();
     if(follow&&gps&&map) map.panTo([gps.lat,gps.lng]);
   });
+  $("route-chip").addEventListener("click",function(){ openSheet("route",true); });
+  $("track-chip").addEventListener("click",function(){ openSheet("more",true); });
+  $("btn-track").addEventListener("click",toggleTrack);
+  $("btn-anchor-set").addEventListener("click",setAnchor);
+  $("btn-anchor-clear").addEventListener("click",clearAnchor);
+  $("btn-anchor-silence").addEventListener("click",function(){
+    anchorSilenced=true; stopBeep();
+    $("anchor-banner").classList.add("hidden");
+    notice("Anchor alarm silenced until you're back inside the radius.");
+  });
+  $("fuel-gph").addEventListener("input",renderRoute);
+  $("btn-sim").addEventListener("click",startSim);
+  $("btn-sim-stop").addEventListener("click",function(){ stopSim(); notice("Preview stopped."); });
+  $("btn-goto-sync").addEventListener("click",function(){ switchTab("trips"); });
   $("btn-save-place").addEventListener("click",savePlace);
   $("btn-cancel-place").addEventListener("click",hidePlaceForm);
   $("units-nautical").addEventListener("click",function(){ setUnits("nautical"); });
@@ -1270,20 +1990,20 @@ function init(){
   $("btn-save-route").addEventListener("click",saveCurrentRoute);
   $("btn-undo").addEventListener("click",function(){
     if(!routeHistory.length){ notice("Nothing to undo."); return; }
-    waypoints=routeHistory.pop(); drawOverlay(); renderRoute();
+    waypoints=routeHistory.pop(); resetNavTarget(); drawOverlay(); renderRoute();
   });
   $("btn-reverse").addEventListener("click",function(){
     if(waypoints.length<2){ notice("Plot at least two waypoints first."); return; }
     setRoute(waypoints.slice().reverse());
   });
   $("btn-clear").addEventListener("click",function(){
-    setRoute([]); loadedRouteId=null; attachedPlaceIds=[]; $("route-name").value="";
+    setRoute([]); loadedRouteId=null; attachedPlaceIds=[]; routeTrack=null; drawTrack(); $("route-name").value="";
     renderStops(); notice("Route cleared. Saved trips are untouched.");
   });
   $("station-8735180").addEventListener("click",function(){ station="8735180"; loadTides(); });
   $("station-8737048").addEventListener("click",function(){ station="8737048"; loadTides(); });
   $("btn-drop-place").addEventListener("click",function(){
-    switchTab("navigate"); setMode("place");
+    switchTab("navigate"); closeSheets(); setMode("place");
     notice("Tap the chart where the place is, then name it.");
   });
   $("btn-sync-connect").addEventListener("click",function(){ connectSync($("sync-prompt-code").value); });
@@ -1341,6 +2061,8 @@ function init(){
   renderRoute(); renderTrips(); renderPlaces();
   renderCompare(); renderRating(); renderLogs();
   renderSyncUI();
+  document.body.classList.toggle("night",night);
+  syncControls(); renderTracks(); updateTrackUI(); updateAnchorUI(); updateHud();
   if(syncCode) pullSync();
   loadTides();
 }
