@@ -1,0 +1,1329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#06283d" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Water Nav" />
+<meta name="description" content="Standalone water navigation for Mobile Bay, the Mobile–Tensaw Delta, Alabama River and Gulf Coast lakes: chart, route plotting, GPS, NOAA tides, saved camping spots and ramps." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306283d'/%3E%3Cpath d='M8 40c6-6 12-6 18 0s12 6 18 0 8-5 12-2' stroke='%23ffc53d' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3Cpath d='M32 8l5 14-5-3-5 3z' fill='%23fff'/%3E%3C/svg%3E" />
+<title>Water Navigation App</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root{
+    --bg:#e7edf1; --surface:#ffffff; --text:#12242f; --dim:#546874; --border:#c9d5dc;
+    --panel:#06283d; --panel-2:#0b3a57; --signal:#ffc53d; --accent:#0b6e8f; --on-accent:#fff;
+    --danger:#b3381e; --ok:#177245;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0a161d; --surface:#13252f; --text:#e8f1f5; --dim:#9db4bf; --border:#2a414d; --accent:#35a8cf; --danger:#ff9c7d; }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  .num{font-variant-numeric:tabular-nums}
+  button{font:inherit;cursor:pointer;border:0;min-height:48px;color:inherit;background:none}
+  input,textarea,select{font:inherit;color:var(--text)}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 12px 40px}
+  nav.tabs{position:sticky;top:0;z-index:1200;background:var(--bg);padding:10px 0 8px}
+  .tabbar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;background:var(--panel);border-radius:16px;padding:4px}
+  .tabbar button{border-radius:12px;color:#fff;font-weight:700;font-size:1rem;padding:6px 2px}
+  .tabbar button[aria-selected="true"]{background:var(--signal);color:#06283d}
+  .notice{background:var(--surface);border-radius:14px;padding:12px 16px;font-weight:600;box-shadow:0 1px 4px rgba(6,40,61,.14);margin:4px 0 0}
+  .notice:empty{display:none}
+  .mapbox{position:relative;border-radius:18px;overflow:hidden;box-shadow:0 4px 18px rgba(6,40,61,.25);margin-top:8px}
+  #map{height:58vh;min-height:380px;width:100%;background:#b9d2de}
+  @media(min-width:900px){#map{height:66vh}}
+  .maphint{position:absolute;left:56px;right:8px;top:8px;z-index:600;pointer-events:none}
+  .maphint span{display:inline-block;background:rgba(6,40,61,.92);color:#fff;font-weight:700;font-size:.92rem;border-radius:10px;padding:8px 12px}
+  .leaflet-container{font:inherit}
+  .wp-pin{background:var(--signal);color:#06283d;border:3px solid #06283d;border-radius:50%;width:34px;height:34px;
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1rem;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+  .mile-pin{background:#fff;color:#06283d;border:2px solid #06283d;border-radius:50%;width:24px;height:24px;
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.72rem}
+  .place-pin{background:var(--panel);border:2px solid #fff;border-radius:50% 50% 50% 4px;width:32px;height:32px;
+    display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 2px 6px rgba(0,0,0,.45);transform:rotate(-45deg)}
+  .place-pin i{transform:rotate(45deg);font-style:normal;line-height:1}
+  .gps-dot{background:#1a73e8;border:3px solid #fff;border-radius:50%;width:22px;height:22px;box-shadow:0 0 0 6px rgba(26,115,232,.3)}
+  .draft-pin{background:#e4572e;border:3px solid #fff;border-radius:50%;width:26px;height:26px;box-shadow:0 2px 6px rgba(0,0,0,.45)}
+  .jumps{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .jumps button{background:var(--surface);border-radius:999px;padding:6px 18px;font-weight:600;box-shadow:0 1px 4px rgba(6,40,61,.14)}
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  @media(min-width:640px){.controls{grid-template-columns:repeat(4,1fr)}}
+  .controls button,.btn{background:var(--surface);border-radius:14px;padding:8px 12px;font-weight:700;box-shadow:0 1px 4px rgba(6,40,61,.14)}
+  .controls button[aria-pressed="true"]{background:var(--panel);color:#fff}
+  .controls button.signal[aria-pressed="true"]{background:var(--signal);color:#06283d}
+  .gpsrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+  .gpsrow button{background:var(--surface);border-radius:14px;padding:8px 16px;font-weight:700;box-shadow:0 1px 4px rgba(6,40,61,.14)}
+  .gpsrow button[aria-pressed="true"]{background:var(--signal);color:#06283d}
+  .error{color:var(--danger);font-weight:700;margin-top:8px}
+  .card{background:var(--surface);border-radius:18px;padding:16px;box-shadow:0 1px 5px rgba(6,40,61,.13);margin-top:14px}
+  .panel{background:var(--panel);color:#fff;border-radius:18px;padding:16px;box-shadow:0 2px 10px rgba(6,40,61,.3);margin-top:14px}
+  .panel .dim{color:#a8c4d6}
+  h1{font-size:1.7rem;margin:14px 0 4px}
+  h2{font-size:1.35rem;margin:0 0 6px}
+  h3{font-size:1.12rem;margin:0 0 4px}
+  .dim{color:var(--dim)}
+  .small{font-size:.9rem}
+  label.flabel{display:block;font-weight:600;margin:12px 0 4px}
+  input[type="text"],input[type="number"],textarea,select{width:100%;border:2px solid var(--border);border-radius:12px;
+    padding:10px 12px;font-size:1.08rem;background:transparent;min-height:48px}
+  .kinds{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:6px}
+  @media(min-width:640px){.kinds{grid-template-columns:repeat(5,1fr)}}
+  .kinds button{background:var(--bg);border-radius:12px;font-weight:700;padding:6px 4px}
+  .kinds button[aria-pressed="true"]{background:var(--panel);color:#fff}
+  .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .primary{background:var(--accent);color:var(--on-accent);border-radius:14px;padding:10px 20px;font-weight:800;font-size:1.05rem;flex:1}
+  .signalbtn{background:var(--signal);color:#06283d;border-radius:14px;padding:10px 18px;font-weight:800}
+  .ghost{background:var(--bg);border-radius:14px;padding:10px 18px;font-weight:700}
+  .panel .ghost{background:rgba(255,255,255,.12);color:#fff}
+  .danger-ghost{color:#ffb59d}
+  .bigdist{font-size:3rem;font-weight:800;line-height:1;color:var(--signal)}
+  .readgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:16px}
+  .readgrid .lab{font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#a8c4d6}
+  .readgrid .val{font-size:1.55rem;font-weight:800;margin-top:2px}
+  .readgrid input{border:2px solid rgba(255,255,255,.3);border-radius:12px;background:transparent;color:#fff;
+    padding:6px 10px;font-size:1.4rem;font-weight:800;width:100%;min-height:48px}
+  .seg{display:inline-flex;gap:4px;background:rgba(255,255,255,.12);border-radius:12px;padding:4px}
+  .seg button{border-radius:9px;padding:4px 14px;font-weight:700;color:#fff;min-height:44px}
+  .seg button[aria-pressed="true"]{background:var(--signal);color:#06283d}
+  .seg.light{background:var(--bg)}
+  .seg.light button{color:var(--text)}
+  .seg.light button[aria-pressed="true"]{background:var(--panel);color:#fff}
+  .flexbetween{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+  ul.legs{list-style:none;margin:14px 0 0;padding:0}
+  ul.legs li{display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-top:1px solid rgba(255,255,255,.16);font-size:1.02rem}
+  .stops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .stops button{border-radius:999px;padding:6px 14px;font-weight:700;background:rgba(255,255,255,.12);color:#fff}
+  .stops button[aria-pressed="true"]{background:var(--signal);color:#06283d}
+  .tidegrid{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 0;padding:0}
+  @media(min-width:640px){.tidegrid{grid-template-columns:repeat(4,1fr)}}
+  .tidegrid li{background:var(--bg);border-radius:14px;padding:10px 12px}
+  .tidegrid li.next{background:var(--signal);color:#06283d}
+  .tidegrid .t{font-size:1.3rem;font-weight:800}
+  .tidegrid .k{font-size:.8rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em}
+  .trip,.placecard{background:var(--surface);border-radius:18px;padding:16px;box-shadow:0 1px 5px rgba(6,40,61,.13);margin-top:12px}
+  .places{display:grid;gap:0}
+  @media(min-width:640px){.places{grid-template-columns:1fr 1fr;gap:12px}.places .placecard{margin-top:12px}}
+  ol.stoplist{margin:10px 0 0;padding:0;list-style:none}
+  ol.stoplist li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border-radius:12px;padding:8px 12px;margin-top:6px;font-weight:600}
+  ol.stoplist button{font-weight:800;color:var(--accent);padding:4px 8px}
+  .iconbtn{padding:6px 12px;border-radius:12px;background:var(--bg);color:var(--danger);font-weight:800}
+  .verdicts{display:grid;gap:12px;margin-top:16px}
+  @media(min-width:640px){.verdicts{grid-template-columns:1fr 1fr}}
+  @media(min-width:1000px){.verdicts{grid-template-columns:repeat(3,1fr)}}
+  .verdict{background:var(--surface);border-radius:18px;padding:16px;box-shadow:0 1px 5px rgba(6,40,61,.13)}
+  .verdict .kick{font-size:.82rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
+  .tablewrap{display:none;margin-top:18px;background:var(--surface);border-radius:18px;box-shadow:0 1px 5px rgba(6,40,61,.13);overflow-x:auto}
+  @media(min-width:1024px){.tablewrap{display:block}.appcards{display:none}}
+  table{border-collapse:collapse;width:100%;text-align:left;font-size:.92rem}
+  th,td{padding:12px;vertical-align:top;min-width:170px}
+  th:first-child,td:first-child{min-width:130px}
+  tbody tr{border-top:1px solid var(--border)}
+  td.ours,th.ours{background:rgba(255,197,61,.28)}
+  .appcard{background:var(--surface);border-radius:18px;padding:16px;box-shadow:0 1px 5px rgba(6,40,61,.13);margin-top:14px}
+  .appcard.ours{background:var(--panel);color:#fff}
+  .appcard dl{margin:10px 0 0}
+  .appcard dt{font-size:.8rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;opacity:.7;margin-top:10px}
+  .appcard dd{margin:2px 0 0}
+  .tag{font-weight:700;color:var(--accent);font-size:.92rem}
+  .appcard.ours .tag{color:var(--signal)}
+  a{color:var(--accent);font-weight:600}
+  .rating{display:flex;align-items:center;gap:6px;margin-top:14px;flex-wrap:wrap}
+  .rating button{width:48px;border-radius:12px;background:var(--bg);font-weight:800;font-size:1.1rem}
+  .rating button[aria-pressed="true"]{background:var(--signal);color:#06283d}
+  .logitem{background:var(--bg);border-radius:14px;padding:12px;margin-top:10px}
+  .safety{margin-top:22px;background:var(--panel);color:#fff;border-radius:18px;padding:16px}
+  .safety strong{color:var(--signal)}
+  .hidden{display:none!important}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  @media print{nav.tabs,.controls,.jumps{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="tabs" aria-label="Sections">
+    <div class="tabbar" role="tablist" aria-label="App sections">
+      <button role="tab" id="tabbtn-navigate" aria-selected="true">Navigate</button>
+      <button role="tab" id="tabbtn-trips" aria-selected="false">Trips &amp; Places</button>
+      <button role="tab" id="tabbtn-compare" aria-selected="false">Test vs. the Best</button>
+    </div>
+  </nav>
+  <p class="notice" id="notice" role="status"></p>
+
+  <section class="card hidden" id="sync-prompt" aria-label="Set up sync">
+    <h2>Sync your trips &amp; places across devices</h2>
+    <p class="dim" style="margin-top:0">Pick a private sync code and enter <strong>the same code</strong> in this app on your phone, your computer, and the Muse version — then saved trips, places, and test logs stay in sync everywhere. Make it long and hard to guess, like a password, and don't share it: anyone with the code can read and change your library.</p>
+    <label class="flabel" for="sync-prompt-code">Sync code</label>
+    <input type="text" id="sync-prompt-code" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. tensaw-camp-47-riverbend" />
+    <div class="row">
+      <button class="primary" id="btn-sync-connect">Connect &amp; sync</button>
+      <button class="ghost" id="btn-sync-generate">Generate a code for me</button>
+      <button class="ghost" id="btn-sync-skip">Skip — this device only</button>
+    </div>
+  </section>
+
+  <!-- ============ NAVIGATE ============ -->
+  <main id="tab-navigate">
+    <section class="mapbox" aria-label="Nautical chart">
+      <div id="map"></div>
+      <div class="maphint"><span id="maphint">Tap the chart to add waypoints · drag a pin to move it</span></div>
+    </section>
+
+    <div class="jumps" id="jumps" aria-label="Jump to water"></div>
+
+    <div class="controls">
+      <button id="btn-base" aria-pressed="false">Satellite view</button>
+      <button id="btn-seamarks" aria-pressed="true">Buoys on</button>
+      <button id="btn-place-mode" class="signal" aria-pressed="false">Drop a place</button>
+      <button id="btn-gps" aria-pressed="false">GPS off</button>
+    </div>
+    <div class="gpsrow hidden" id="gpsrow">
+      <button id="btn-center">Center on me</button>
+      <button id="btn-follow" aria-pressed="false">Follow off</button>
+      <span class="num" id="gpsread" aria-live="polite" style="font-weight:600">Waiting for GPS fix…</span>
+    </div>
+    <p class="error hidden" id="gpserror" role="alert"></p>
+
+    <section class="card hidden" id="place-form" aria-label="Save this place">
+      <h2 id="place-form-title">Save this place</h2>
+      <p class="num dim small" id="place-coords"></p>
+      <label class="flabel" for="place-name">Name</label>
+      <input type="text" id="place-name" placeholder="e.g. Sandbar camp, Tensaw" autocomplete="off" />
+      <div class="kinds" id="place-kinds" role="group" aria-label="Place type"></div>
+      <label class="flabel" for="place-notes">Notes</label>
+      <textarea id="place-notes" rows="2" placeholder="Water depth, ramp fee, shade, bugs, best tide…"></textarea>
+      <div class="row">
+        <button class="primary" id="btn-save-place">Save place</button>
+        <button class="ghost" id="btn-cancel-place">Cancel</button>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="place-detail" aria-label="Place details"></section>
+
+    <section class="panel" aria-label="Route readout">
+      <div class="flexbetween">
+        <div>
+          <p class="dim" style="margin:0;font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Total distance</p>
+          <p class="bigdist num" id="total-dist">—</p>
+          <p class="dim small" id="route-hint" style="margin:6px 0 0">Tap the chart to start plotting.</p>
+        </div>
+        <div class="seg" role="group" aria-label="Units">
+          <button id="units-nautical" aria-pressed="true">nm / knots</button>
+          <button id="units-statute" aria-pressed="false">mi / mph</button>
+        </div>
+      </div>
+      <div class="readgrid">
+        <div>
+          <label class="lab" for="speed" id="speed-label">Cruise speed (kn)</label>
+          <input id="speed" inputmode="decimal" value="18" />
+        </div>
+        <div><p class="lab" style="margin:0">Run time</p><p class="val num" id="run-time">—</p></div>
+        <div><p class="lab" style="margin:0">ETA if you leave now</p><p class="val num" id="eta">—</p></div>
+      </div>
+      <ul class="legs num" id="legs"></ul>
+      <div id="stops-wrap" class="hidden">
+        <p class="dim" style="margin:16px 0 0;font-weight:700">Stops on this trip <span class="small">(tap to attach your saved places)</span></p>
+        <div class="stops" id="stops"></div>
+      </div>
+      <label class="flabel" for="route-name" style="color:#fff">Trip name</label>
+      <input type="text" id="route-name" placeholder="e.g. Ramp to Dauphin Island" autocomplete="off"
+             style="border-color:rgba(255,255,255,.3);color:#fff" />
+      <div class="row">
+        <button class="signalbtn" id="btn-save-route" style="flex:1">Save trip</button>
+        <button class="ghost" id="btn-undo">Undo</button>
+        <button class="ghost" id="btn-reverse">Reverse</button>
+        <button class="ghost" id="btn-clear">Clear</button>
+      </div>
+      <p class="dim small" style="margin:12px 0 0">Saved trips, places and test logs sync across your phone and computer when a sync code is set (Trips &amp; Places tab). Without one, they stay on this device — use the backup export there to move them.</p>
+    </section>
+
+    <section class="card" aria-label="Tide predictions">
+      <div class="flexbetween" style="align-items:center">
+        <h2 style="margin:0">Tides</h2>
+        <div class="seg light" role="group" aria-label="Tide station">
+          <button id="station-8735180" aria-pressed="true">Dauphin Island</button>
+          <button id="station-8737048" aria-pressed="false">Mobile State Docks</button>
+        </div>
+      </div>
+      <div id="tides-body"><p>Loading NOAA tide predictions…</p></div>
+    </section>
+  </main>
+
+  <!-- ============ TRIPS & PLACES ============ -->
+  <main id="tab-trips" class="hidden">
+    <h1>Saved trips</h1>
+    <p class="dim" style="margin-top:0">Your routes and places. With a sync code set below, they follow you between phone and computer; without one, they stay in this browser on this device. Plot a route on the Navigate tab — bay, river, or lake — name it, attach your camping / ramp / fishing stops, and save it.</p>
+    <div id="trips-list"></div>
+
+    <div class="flexbetween" style="align-items:center;margin-top:30px">
+      <h2 style="font-size:1.7rem;margin:0">Saved places</h2>
+      <button class="btn" id="btn-drop-place" style="background:var(--panel);color:#fff">Drop a new place</button>
+    </div>
+    <p class="dim">Your own library of camping spots, ramps, fishing holes, and fuel stops. No app we researched has a verified river/Delta campsite database — these pins are the real thing.</p>
+    <div class="places" id="places-list"></div>
+
+    <section class="card" aria-label="Sync">
+      <h2>Sync across your devices</h2>
+      <p id="sync-status" role="status" style="font-weight:800;margin:0">Device-only — no sync code set</p>
+      <p class="dim">Enter the <strong>same sync code</strong> here, on your other devices, and in the Muse version, and your trips, places, and test logs stay in sync. Keep the code private like a password. With no signal, everything still saves on this device and syncs when you're back online.</p>
+      <label class="flabel" for="sync-code">Sync code</label>
+      <input type="text" id="sync-code" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Your private sync code" />
+      <div class="row">
+        <button class="signalbtn" id="btn-sync-save">Save code &amp; sync</button>
+        <button class="ghost" id="btn-sync-now">Sync now</button>
+        <button class="ghost" id="btn-sync-generate2">Generate a code</button>
+        <button class="ghost" id="btn-sync-off">Turn off sync</button>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Backup">
+      <h2>Backup &amp; move your library</h2>
+      <p class="dim" style="margin-top:0">Sync keeps your devices matched, but a backup file is still cheap insurance — export one now and then, or import one to carry your trips and spots to a new device.</p>
+      <div class="row" style="margin-top:6px">
+        <button class="signalbtn" id="btn-export">Export backup (.json)</button>
+        <button class="ghost" id="btn-export-gpx">Export GPX</button>
+        <button class="ghost" id="btn-import">Import backup</button>
+        <input type="file" id="import-file" accept="application/json,.json" class="hidden" aria-label="Import backup file" />
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ COMPARE ============ -->
+  <main id="tab-compare" class="hidden">
+    <h1>Testing ours against the best</h1>
+    <p class="dim" style="margin-top:0">Researched 11 Dec 2026 for a small fishing boat on Mobile Bay, the Gulf Coast, and Alabama rivers/lakes. US prices, before tax; “reported” prices need confirming in-app.</p>
+    <div class="verdicts" id="verdicts"></div>
+    <p class="panel" style="margin-top:16px"><strong style="color:var(--signal)">Honest verdict on ours:</strong> it holds up on price (free), running in any browser with nothing to install, saved camping places with notes, and simple tap-to-plot planning with distance markers on rivers. It falls short where the paid apps earn their money — no depth contours or shoal data, no offline charts, no auto-routing, no weather. Use ours for planning trips and keeping your spot library; for unfamiliar water, pair it with Navionics or Aqua Map and official charts.</p>
+    <div class="tablewrap" id="compare-table"></div>
+    <div class="appcards" id="compare-cards"></div>
+    <section class="card" aria-label="Sources">
+      <h2>Sources</h2>
+      <ul id="sources" style="margin:8px 0;padding-left:20px;line-height:1.9"></ul>
+      <p class="dim small">Also checked: Google Play / App Store listings for Navionics, Aqua Map, C-MAP, i-Boating and ActiveCaptain; OBXmaps and Wavve pricing comparisons; The Boat Galley Aqua Map review. Garmin ActiveCaptain is not a standalone alternative without a Garmin chartplotter. River note: Alabama River channel depth depends on flow/tailwater at Claiborne — check river stage, locks, current, and debris; no app replaces that.</p>
+    </section>
+    <section class="card" aria-label="Field-test log">
+      <h2>Field-test log</h2>
+      <p class="dim" style="margin-top:0">Run the same water with each app and log it here — that's the real test. Logs sync with the rest of your library.</p>
+      <p id="log-msg" role="status" style="font-weight:700"></p>
+      <label class="flabel" for="log-app">App tested</label>
+      <input type="text" id="log-app" value="Ours (this app)" autocomplete="off" />
+      <label class="flabel" for="log-route">Route / water</label>
+      <input type="text" id="log-route" placeholder="e.g. Tensaw, ramp to sandbar camp" autocomplete="off" />
+      <div class="rating" role="group" aria-label="Rating out of 5">
+        <span style="font-weight:600">Rating</span>
+        <span id="rating-btns"></span>
+      </div>
+      <label class="flabel" for="log-notes">Notes</label>
+      <textarea id="log-notes" rows="2" placeholder="Chart accuracy, GPS, battery, glare readability, surprises…"></textarea>
+      <div class="row"><button class="primary" id="btn-add-log" style="flex:0 1 auto">Log this test</button></div>
+      <div id="logs-list"></div>
+    </section>
+  </main>
+
+  <section class="safety" aria-label="Safety note">
+    <p style="margin:0"><strong>Not for official navigation.</strong> This chart is a planning and memory aid — it has no depth contours, and buoys, shoals and river channels move. Always check official NOAA / Army Corps charts, river stage and lock status, weather and tides before you launch, keep a lookout, and carry a backup. On your phone, use your browser's “Add to Home Screen” to keep this app one tap away, separate from everything else.</p>
+  </section>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* ================= data, storage & hosted sync =================
+   Library lives in localStorage (offline cache) and, when a sync code is
+   set, syncs as one JSON blob {routes, places, testLogs, updatedAt} to the
+   Bruce's Supabase project via two RPC functions (nav_pull / nav_push) that
+   only touch the row matching the entered sync code — there is no direct
+   table access, so nobody can list other rows with the publishable key.
+   That key is made to ship in apps; the private sync code is the secret —
+   it is entered per device and never hardcoded, since this page's link is
+   public. Last-write-wins by updatedAt. */
+var LS_KEY = "water-navigation-app-v1";
+var SYNC_CODE_KEY = "water-navigation-sync-code";
+var SYNC_SKIP_KEY = "water-navigation-sync-skipped";
+var SUPABASE_URL = "https://ifkhzycfepzsmqsvzqot.supabase.co";
+var SUPABASE_KEY = "sb_publishable_UlLqbMkCcx-tzWqQcTYd1g_5GSwlJG1";
+function loadStore(){
+  try{ var s = JSON.parse(localStorage.getItem(LS_KEY) || "{}"); }
+  catch(e){ s = {}; }
+  var hasData = (s.routes&&s.routes.length)||(s.places&&s.places.length)||(s.logs&&s.logs.length);
+  return { routes: s.routes||[], places: s.places||[], logs: s.logs||[],
+           updatedAt: s.updatedAt || (hasData ? new Date().toISOString() : "1970-01-01T00:00:00.000Z") };
+}
+var store = loadStore();
+var syncCode = "";
+try{ syncCode = localStorage.getItem(SYNC_CODE_KEY) || ""; }catch(e){}
+var syncSkipped = false;
+try{ syncSkipped = localStorage.getItem(SYNC_SKIP_KEY) === "1"; }catch(e){}
+function persistLocal(){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(store)); }
+  catch(e){ notice("Couldn't save on this device — browser storage may be full or blocked (private mode?). Export a backup from the Trips tab."); }
+}
+function saveStore(){
+  store.updatedAt = new Date().toISOString();
+  persistLocal();
+  schedulePush();
+}
+function syncHeaders(){
+  return { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY,
+           "Content-Type": "application/json" };
+}
+function setSyncStatus(text){
+  var el = $("sync-status"); if(el) el.textContent = text;
+}
+function syncedStatus(){
+  setSyncStatus("Synced · " + new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}) +
+    " — same library on every device with this code");
+}
+var pushTimer = null, pushing = false, pushPending = false, lastPullAt = 0;
+function schedulePush(){
+  if(!syncCode) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(pushSync, 1000);
+}
+function pushSync(){
+  if(!syncCode){ setSyncStatus("Device-only — no sync code set"); return Promise.resolve(); }
+  if(pushing){ pushPending = true; return Promise.resolve(); }
+  pushing = true;
+  setSyncStatus("Syncing…");
+  var body = { code: syncCode,
+    payload: { routes: store.routes, places: store.places, testLogs: store.logs, updatedAt: store.updatedAt },
+    ts: store.updatedAt };
+  return fetch(SUPABASE_URL + "/rest/v1/rpc/nav_push", {
+    method: "POST", headers: syncHeaders(), body: JSON.stringify(body)
+  }).then(function(res){
+    if(!res.ok) throw new Error("sync push " + res.status);
+    syncedStatus();
+  }).catch(function(){
+    setSyncStatus("Offline or sync unreachable — changes are saved on this device and will sync when signal returns");
+  }).then(function(){
+    pushing = false;
+    if(pushPending){ pushPending = false; schedulePush(); }
+  });
+}
+function pullSync(){
+  if(!syncCode){ setSyncStatus("Device-only — no sync code set"); return Promise.resolve(); }
+  lastPullAt = Date.now();
+  setSyncStatus("Syncing…");
+  return fetch(SUPABASE_URL + "/rest/v1/rpc/nav_pull", {
+    method: "POST", headers: syncHeaders(), body: JSON.stringify({ code: syncCode })
+  }).then(function(res){
+    if(!res.ok) throw new Error("sync pull " + res.status);
+    return res.json();
+  }).then(function(rows){
+    var remote = rows && rows[0] && rows[0].data;
+    if(remote && remote.updatedAt && remote.updatedAt > store.updatedAt){
+      store.routes = remote.routes || [];
+      store.places = remote.places || [];
+      store.logs = remote.testLogs || [];
+      store.updatedAt = remote.updatedAt;
+      persistLocal();
+      renderTrips(); renderPlaces(); renderStops(); renderLogs(); renderPlaceDetail(); drawOverlay();
+      syncedStatus();
+    }else{
+      return pushSync();
+    }
+  }).catch(function(){
+    setSyncStatus("Offline or sync unreachable — working from this device's saved copy; will sync when signal returns");
+  });
+}
+function generateSyncCode(){
+  var words = ["tensaw","mobile","delta","riverbend","sandbar","catfish","bayou","anchor",
+               "channel","tidewater","cypress","pelican","gulf","harbor","shoal","current"];
+  function pick(){ return words[Math.floor(Math.random()*words.length)]; }
+  var num = String(Math.floor(10 + Math.random()*90));
+  var tail = Math.random().toString(36).slice(2,6);
+  return pick() + "-" + pick() + "-" + num + "-" + tail;
+}
+function renderSyncUI(){
+  $("sync-prompt").classList.toggle("hidden", !!syncCode || syncSkipped);
+  if(document.activeElement !== $("sync-code")) $("sync-code").value = syncCode;
+  if(!syncCode) setSyncStatus("Device-only — no sync code set");
+}
+function connectSync(code){
+  code = (code || "").trim();
+  if(code.length < 8){
+    notice("Make the sync code at least 8 characters — longer is safer, like a password. Or tap “Generate a code”.");
+    return;
+  }
+  syncCode = code; syncSkipped = false;
+  try{
+    localStorage.setItem(SYNC_CODE_KEY, syncCode);
+    localStorage.removeItem(SYNC_SKIP_KEY);
+  }catch(e){}
+  renderSyncUI();
+  notice("Sync connected. Enter this same code on your other devices and in the Muse version: " + syncCode);
+  pullSync();
+}
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+
+var KIND_LABEL = { camp:"Camping spot", ramp:"Boat ramp", fishing:"Fishing spot", fuel:"Fuel stop", other:"Place" };
+var KIND_GLYPH = { camp:"⛺", ramp:"⚓", fishing:"🎣", fuel:"⛽", other:"📍" };
+var JUMPS = [
+  { name:"Mobile Bay", lat:30.42, lng:-88.05, zoom:10 },
+  { name:"Mobile River", lat:30.70, lng:-88.04, zoom:12 },
+  { name:"Tensaw / Delta", lat:30.85, lng:-87.95, zoom:11 },
+  { name:"Alabama River", lat:31.35, lng:-87.55, zoom:10 },
+  { name:"Big Creek Lake", lat:30.72, lng:-88.35, zoom:12 }
+];
+
+/* ================= navigation math ================= */
+var R_NM = 3440.065, NM_PER_MI = 0.868976;
+function distNm(a,b){
+  var dLat=(b.lat-a.lat)*Math.PI/180, dLng=(b.lng-a.lng)*Math.PI/180;
+  var la1=a.lat*Math.PI/180, la2=b.lat*Math.PI/180;
+  var h=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(la1)*Math.cos(la2)*Math.sin(dLng/2)*Math.sin(dLng/2);
+  return 2*R_NM*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function bearingDeg(a,b){
+  var la1=a.lat*Math.PI/180, la2=b.lat*Math.PI/180, dLng=(b.lng-a.lng)*Math.PI/180;
+  var y=Math.sin(dLng)*Math.cos(la2);
+  var x=Math.cos(la1)*Math.sin(la2)-Math.sin(la1)*Math.cos(la2)*Math.cos(dLng);
+  return ((Math.atan2(y,x)*180/Math.PI)+360)%360;
+}
+function fmtDist(nm,units){
+  var v = units==="nautical" ? nm : nm/NM_PER_MI;
+  return v.toFixed(v<10?2:1)+" "+(units==="nautical"?"nm":"mi");
+}
+function fmtDuration(hours){
+  if(!isFinite(hours)||hours<=0) return "—";
+  var mins=Math.round(hours*60);
+  if(mins<60) return mins+" min";
+  return Math.floor(mins/60)+" h "+String(mins%60).padStart(2,"0")+" min";
+}
+function fmtCoords(p){
+  return Math.abs(p.lat).toFixed(4)+"° "+(p.lat>=0?"N":"S")+", "+Math.abs(p.lng).toFixed(4)+"° "+(p.lng>=0?"E":"W");
+}
+function distanceMarkers(pts,units){
+  var stepNm = units==="nautical" ? 1 : NM_PER_MI, out=[], acc=0, next=stepNm;
+  for(var i=1;i<pts.length;i++){
+    var a=pts[i-1], b=pts[i], leg=distNm(a,b);
+    while(acc+leg>=next && leg>0){
+      var f=(next-acc)/leg;
+      out.push({ pt:{lat:a.lat+(b.lat-a.lat)*f, lng:a.lng+(b.lng-a.lng)*f}, label:String(Math.round(next/stepNm)) });
+      next+=stepNm;
+      if(out.length>200) return out;
+    }
+    acc+=leg;
+  }
+  return out;
+}
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function $(id){ return document.getElementById(id); }
+var noticeTimer=null;
+function notice(msg){
+  $("notice").textContent = msg;
+  clearTimeout(noticeTimer);
+  if(msg) noticeTimer=setTimeout(function(){ $("notice").textContent=""; }, 9000);
+}
+
+/* ================= state ================= */
+var waypoints=[], routeHistory=[], units="nautical", base="chart", seamarks=true, mode="route";
+var gps=null, gpsOn=false, follow=false, gpsWatch=null;
+var loadedRouteId=null, attachedPlaceIds=[], selectedPlaceId=null;
+var placeDraft=null, editingPlaceId=null, placeKind="camp";
+var station="8735180", rating=null;
+
+/* ================= map ================= */
+var map=null, baseLayer=null, seamarkLayer=null, overlay=null;
+function makeBaseLayer(){
+  // CARTO basemaps permit app use with attribution; the volunteer-run
+  // OpenStreetMap tile servers block apps, so never load tiles from them.
+  var layer = base==="chart"
+    ? L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",{
+        maxZoom:19, subdomains:"abcd",
+        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'})
+    : L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{
+        maxZoom:19, attribution:"Imagery &copy; Esri, Maxar, Earthstar Geographics"});
+  // If chart tiles fail en masse, fall back to Esri's street map so the
+  // chart never sits blank.
+  var errors=0, fellBack=false;
+  layer.on("tileerror",function(){
+    errors++;
+    if(errors>=6 && !fellBack && baseLayer===layer){
+      fellBack=true;
+      map.removeLayer(layer);
+      baseLayer=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{
+        maxZoom:19,
+        attribution:"Tiles &copy; Esri — Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom"});
+      baseLayer.addTo(map); baseLayer.bringToBack();
+      notice("Chart tiles weren't loading, so the map switched to a backup street map. Buoys and your route still work.");
+    }
+  });
+  return layer;
+}
+function makeSeamarkLayer(){
+  var layer=L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",{
+    maxZoom:18,
+    attribution:'Seamarks &copy; <a href="https://www.openseamap.org" target="_blank" rel="noopener">OpenSeaMap</a>'});
+  var errors=0;
+  layer.on("tileerror",function(){
+    errors++;
+    if(errors>=8 && seamarks){
+      seamarks=false;
+      if(seamarkLayer) map.removeLayer(seamarkLayer);
+      seamarkLayer=null;
+      syncControls();
+      notice("Buoy/seamark tiles aren't loading right now, so that layer was turned off. Tap “Buoys” to try again.");
+    }
+  });
+  return layer;
+}
+function initMap(){
+  if(typeof L==="undefined"){
+    $("maphint").textContent="The chart library couldn't load — check your connection and reload. Saved trips and places below still work.";
+    return;
+  }
+  map=L.map("map",{zoomControl:true}).setView([30.42,-88.05],10);
+  baseLayer=makeBaseLayer(); baseLayer.addTo(map);
+  seamarkLayer=makeSeamarkLayer(); seamarkLayer.addTo(map);
+  overlay=L.layerGroup().addTo(map);
+  map.on("click",function(e){ onMapTap({lat:e.latlng.lat,lng:e.latlng.lng}); });
+  drawOverlay();
+}
+function onMapTap(p){
+  if(mode==="place"){
+    placeDraft=p; editingPlaceId=null;
+    $("place-name").value=""; $("place-notes").value=""; placeKind="camp";
+    showPlaceForm();
+    drawOverlay();
+    $("place-name").focus();
+  }else{
+    setRoute(waypoints.concat([p]));
+  }
+}
+function divIcon(cls,html,size){
+  return L.divIcon({className:"",html:'<div class="'+cls+'">'+html+"</div>",iconSize:[size,size],iconAnchor:[size/2,size/2]});
+}
+function drawOverlay(){
+  if(!map||!overlay) return;
+  overlay.clearLayers();
+  if(waypoints.length>1){
+    var latlngs=waypoints.map(function(p){return [p.lat,p.lng];});
+    L.polyline(latlngs,{color:"#ffffff",weight:8,opacity:.85}).addTo(overlay);
+    L.polyline(latlngs,{color:"#e4572e",weight:4,opacity:1}).addTo(overlay);
+    distanceMarkers(waypoints,units).forEach(function(m){
+      L.marker([m.pt.lat,m.pt.lng],{icon:divIcon("mile-pin",m.label,24),interactive:false}).addTo(overlay);
+    });
+  }
+  waypoints.forEach(function(p,i){
+    var marker=L.marker([p.lat,p.lng],{icon:divIcon("wp-pin",String(i+1),34),draggable:true}).addTo(overlay);
+    marker.on("dragend",function(){
+      var ll=marker.getLatLng();
+      var next=waypoints.slice(); next[i]={lat:ll.lat,lng:ll.lng};
+      setRoute(next);
+    });
+    marker.on("click",function(){ /* keep map tap from adding under the pin */ });
+  });
+  store.places.forEach(function(place){
+    var marker=L.marker([place.lat,place.lng],{
+      icon:divIcon("place-pin","<i>"+KIND_GLYPH[place.kind]+"</i>",32)}).addTo(overlay);
+    marker.on("click",function(){ selectPlace(place.id); });
+  });
+  if(placeDraft){
+    L.marker([placeDraft.lat,placeDraft.lng],{icon:divIcon("draft-pin","",26),interactive:false}).addTo(overlay);
+  }
+  if(gps){
+    L.marker([gps.lat,gps.lng],{icon:divIcon("gps-dot","",22),interactive:false}).addTo(overlay);
+  }
+}
+
+/* ================= route ================= */
+function setRoute(next){
+  routeHistory.push(waypoints); if(routeHistory.length>30) routeHistory.shift();
+  waypoints=next;
+  drawOverlay(); renderRoute();
+}
+function legs(){
+  var out=[];
+  for(var i=1;i<waypoints.length;i++)
+    out.push({from:i,to:i+1,nm:distNm(waypoints[i-1],waypoints[i]),brg:bearingDeg(waypoints[i-1],waypoints[i])});
+  return out;
+}
+function totalNm(){ return legs().reduce(function(s,l){return s+l.nm;},0); }
+function speedKt(){
+  var v=parseFloat($("speed").value);
+  if(isNaN(v)||v<=0) return null;
+  return units==="nautical" ? v : v*NM_PER_MI;
+}
+function renderRoute(){
+  var total=totalNm(), kt=speedKt();
+  $("total-dist").textContent = waypoints.length>1 ? fmtDist(total,units) : "—";
+  $("route-hint").textContent =
+    waypoints.length===0 ? "Tap the chart to start plotting." :
+    waypoints.length===1 ? "One waypoint down — tap again for the next leg." :
+    waypoints.length+" waypoints · numbers on the line mark each "+(units==="nautical"?"nautical mile":"mile");
+  var hrs = kt && waypoints.length>1 ? total/kt : null;
+  $("run-time").textContent = hrs ? fmtDuration(hrs) : "—";
+  $("eta").textContent = hrs ? new Date(Date.now()+hrs*3600000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}) : "—";
+  $("legs").innerHTML = legs().map(function(l){
+    return "<li><span>Leg "+l.from+" → "+l.to+"</span><span><strong>"+fmtDist(l.nm,units)+
+      "</strong> · "+String(Math.round(l.brg)).padStart(3,"0")+"° true</span></li>";
+  }).join("");
+  renderStops();
+}
+function renderStops(){
+  var wrap=$("stops-wrap");
+  if(!store.places.length){ wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+  $("stops").innerHTML=store.places.map(function(p){
+    var on=attachedPlaceIds.indexOf(p.id)>=0;
+    return '<button data-stop="'+p.id+'" aria-pressed="'+on+'">'+KIND_GLYPH[p.kind]+" "+esc(p.name)+"</button>";
+  }).join("");
+  Array.prototype.forEach.call($("stops").querySelectorAll("[data-stop]"),function(btn){
+    btn.addEventListener("click",function(){
+      var id=btn.getAttribute("data-stop"), i=attachedPlaceIds.indexOf(id);
+      if(i>=0) attachedPlaceIds.splice(i,1); else attachedPlaceIds.push(id);
+      renderStops();
+    });
+  });
+}
+function saveCurrentRoute(){
+  var name=$("route-name").value.trim();
+  if(!name){ notice("Give the trip a name first — like “Ramp to Dauphin Island”."); $("route-name").focus(); return; }
+  if(waypoints.length<2){ notice("Tap the chart to plot at least two waypoints first."); return; }
+  var rec={ id:loadedRouteId||uid(), name:name, waypoints:waypoints,
+            speed:parseFloat($("speed").value)||null, units:units,
+            placeIds:attachedPlaceIds.slice(), updatedAt:new Date().toISOString() };
+  var i=store.routes.findIndex(function(r){return r.id===rec.id;});
+  if(i>=0) store.routes[i]=rec; else store.routes.unshift(rec);
+  loadedRouteId=rec.id;
+  saveStore(); renderTrips();
+  notice(syncCode ? "Trip saved — syncing to your other devices." : "Trip saved on this device. Set a sync code on the Trips tab to carry it to your other devices.");
+}
+function loadRoute(r){
+  loadedRouteId=r.id; attachedPlaceIds=(r.placeIds||[]).slice();
+  $("route-name").value=r.name;
+  if(r.units && r.units!==units) setUnits(r.units,true);
+  if(r.speed) $("speed").value=String(r.speed);
+  setRoute(r.waypoints.slice());
+  switchTab("navigate");
+  if(map && r.waypoints.length>1)
+    map.fitBounds(L.latLngBounds(r.waypoints.map(function(p){return [p.lat,p.lng];})).pad(0.15));
+  notice("Loaded “"+r.name+"”.");
+}
+function setUnits(u,keepSpeed){
+  if(u===units && !keepSpeed) return;
+  var v=parseFloat($("speed").value);
+  if(!keepSpeed && !isNaN(v) && v>0)
+    $("speed").value=(u==="statute" ? v/NM_PER_MI : v*NM_PER_MI).toFixed(1);
+  units=u;
+  $("units-nautical").setAttribute("aria-pressed",String(u==="nautical"));
+  $("units-statute").setAttribute("aria-pressed",String(u==="statute"));
+  $("speed-label").textContent="Cruise speed ("+(u==="nautical"?"kn":"mph")+")";
+  drawOverlay(); renderRoute(); renderTrips(); renderPlaceDetail();
+}
+
+/* ================= places ================= */
+function showPlaceForm(){
+  $("place-form").classList.remove("hidden");
+  $("place-form-title").textContent = editingPlaceId ? "Edit place" : "Save this place";
+  $("place-coords").textContent = placeDraft ? fmtCoords(placeDraft) : "";
+  renderKinds();
+}
+function hidePlaceForm(){
+  $("place-form").classList.add("hidden");
+  placeDraft=null; editingPlaceId=null;
+  if(mode==="place") setMode("route");
+  drawOverlay();
+}
+function renderKinds(){
+  $("place-kinds").innerHTML=Object.keys(KIND_LABEL).map(function(k){
+    return '<button data-kind="'+k+'" aria-pressed="'+(placeKind===k)+'">'+KIND_GLYPH[k]+" "+
+      KIND_LABEL[k].replace(" spot","")+"</button>";
+  }).join("");
+  Array.prototype.forEach.call($("place-kinds").querySelectorAll("[data-kind]"),function(btn){
+    btn.addEventListener("click",function(){ placeKind=btn.getAttribute("data-kind"); renderKinds(); });
+  });
+}
+function savePlace(){
+  var name=$("place-name").value.trim();
+  if(!name){ notice("Give the place a name first."); $("place-name").focus(); return; }
+  if(!placeDraft) return;
+  var rec={ id:editingPlaceId||uid(), name:name, kind:placeKind,
+            lat:placeDraft.lat, lng:placeDraft.lng, notes:$("place-notes").value.trim() };
+  var i=store.places.findIndex(function(p){return p.id===rec.id;});
+  if(i>=0) store.places[i]=rec; else store.places.unshift(rec);
+  saveStore();
+  selectedPlaceId=rec.id;
+  hidePlaceForm(); setMode("route");
+  renderPlaces(); renderStops(); renderPlaceDetail(); drawOverlay();
+  notice(syncCode ? "Place saved — syncing to your other devices." : "Place saved on this device.");
+}
+function selectPlace(id){
+  selectedPlaceId=id;
+  renderPlaceDetail();
+  var el=$("place-detail");
+  if(!el.classList.contains("hidden")) el.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function renderPlaceDetail(){
+  var el=$("place-detail");
+  var place=store.places.find(function(p){return p.id===selectedPlaceId;});
+  if(!place || placeDraft){ el.classList.add("hidden"); el.innerHTML=""; return; }
+  var from = gps ? {lat:gps.lat,lng:gps.lng} : (waypoints.length?waypoints[waypoints.length-1]:null);
+  var fromLabel = gps ? "from your position" : "from last waypoint";
+  var bearingHtml = from
+    ? '<p class="num" style="font-size:1.15rem;font-weight:800;color:var(--signal)">'+fmtDist(distNm(from,place),units)+
+      " · bearing "+String(Math.round(bearingDeg(from,place))).padStart(3,"0")+'° true '+
+      '<span class="dim small">'+fromLabel+"</span></p>"
+    : "";
+  el.innerHTML=
+    '<div class="flexbetween" style="align-items:flex-start"><div><h2 style="margin:0">'+
+    KIND_GLYPH[place.kind]+" "+esc(place.name)+'</h2><p class="dim small num" style="margin:2px 0">'+
+    KIND_LABEL[place.kind]+" · "+fmtCoords(place)+'</p></div>'+
+    '<button class="ghost" id="pd-close" aria-label="Close place details">✕</button></div>'+
+    (place.notes?'<p style="margin:8px 0">'+esc(place.notes)+"</p>":"")+bearingHtml+
+    '<div class="row"><button class="signalbtn" id="pd-route">Route to here</button>'+
+    '<button class="ghost" id="pd-show">Show on chart</button>'+
+    '<button class="ghost" id="pd-edit">Edit</button>'+
+    '<button class="ghost danger-ghost" id="pd-delete">Delete</button></div>';
+  el.classList.remove("hidden");
+  $("pd-close").addEventListener("click",function(){ selectedPlaceId=null; renderPlaceDetail(); });
+  $("pd-route").addEventListener("click",function(){ routeToPlace(place); });
+  $("pd-show").addEventListener("click",function(){ if(map) map.setView([place.lat,place.lng],14); });
+  $("pd-edit").addEventListener("click",function(){
+    editingPlaceId=place.id; placeKind=place.kind;
+    $("place-name").value=place.name; $("place-notes").value=place.notes||"";
+    placeDraft={lat:place.lat,lng:place.lng};
+    showPlaceForm(); renderPlaceDetail(); drawOverlay();
+  });
+  $("pd-delete").addEventListener("click",function(){
+    store.places=store.places.filter(function(p){return p.id!==place.id;});
+    attachedPlaceIds=attachedPlaceIds.filter(function(id){return id!==place.id;});
+    selectedPlaceId=null; saveStore();
+    renderPlaces(); renderStops(); renderPlaceDetail(); drawOverlay();
+    notice("Place deleted.");
+  });
+}
+function routeToPlace(place){
+  var dest={lat:place.lat,lng:place.lng};
+  if(gps) setRoute([{lat:gps.lat,lng:gps.lng},dest]);
+  else if(waypoints.length) setRoute(waypoints.concat([dest]));
+  else setRoute([dest]);
+  if(attachedPlaceIds.indexOf(place.id)<0) attachedPlaceIds.push(place.id);
+  renderStops();
+  switchTab("navigate");
+  notice(gps ? "Route plotted from your position to "+place.name+". Tap the chart to add bends around shoals."
+             : "Added "+place.name+" to the route. Tap the chart to add waypoints along the way.");
+}
+
+/* ================= GPS ================= */
+function setGps(on){
+  gpsOn=on;
+  if(on){
+    if(!("geolocation" in navigator)){
+      gpsError("This device/browser doesn't offer GPS location."); gpsOn=false; syncControls(); return;
+    }
+    gpsWatch=navigator.geolocation.watchPosition(function(pos){
+      gpsError("");
+      gps={ lat:pos.coords.latitude, lng:pos.coords.longitude,
+            speedKt:pos.coords.speed!=null ? pos.coords.speed*1.94384 : null,
+            heading:pos.coords.heading };
+      renderGps(); drawOverlay();
+      if(follow && map) map.panTo([gps.lat,gps.lng]);
+    },function(err){
+      gpsError("GPS: "+err.message+". Check location permission for this browser/site.");
+    },{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
+  }else{
+    if(gpsWatch!=null) navigator.geolocation.clearWatch(gpsWatch);
+    gpsWatch=null; follow=false;
+  }
+  syncControls(); renderGps();
+}
+function gpsError(msg){
+  var el=$("gpserror");
+  el.textContent=msg; el.classList.toggle("hidden",!msg);
+}
+function renderGps(){
+  $("gpsrow").classList.toggle("hidden",!gpsOn);
+  if(!gps){ $("gpsread").textContent="Waiting for GPS fix…"; return; }
+  var s=fmtCoords(gps);
+  if(gps.speedKt!=null)
+    s+=" · "+(units==="nautical"?gps.speedKt:gps.speedKt/NM_PER_MI).toFixed(1)+" "+(units==="nautical"?"kn":"mph");
+  if(gps.heading!=null && !isNaN(gps.heading)) s+=" · "+Math.round(gps.heading)+"°";
+  $("gpsread").textContent=s;
+}
+
+/* ================= controls & tabs ================= */
+function setMode(m){
+  mode=m;
+  $("maphint").textContent = m==="place"
+    ? "Tap the chart to drop your place pin"
+    : "Tap the chart to add waypoints · drag a pin to move it";
+  syncControls();
+}
+function syncControls(){
+  $("btn-base").textContent = base==="chart" ? "Satellite view" : "Chart view";
+  $("btn-base").setAttribute("aria-pressed",String(base==="satellite"));
+  $("btn-seamarks").textContent = "Buoys "+(seamarks?"on":"off");
+  $("btn-seamarks").setAttribute("aria-pressed",String(seamarks));
+  $("btn-place-mode").setAttribute("aria-pressed",String(mode==="place"));
+  $("btn-gps").textContent = "GPS "+(gpsOn?"on":"off");
+  $("btn-gps").setAttribute("aria-pressed",String(gpsOn));
+  $("btn-follow").textContent = "Follow "+(follow?"on":"off");
+  $("btn-follow").setAttribute("aria-pressed",String(follow));
+}
+function switchTab(tab){
+  ["navigate","trips","compare"].forEach(function(t){
+    $("tab-"+t).classList.toggle("hidden",t!==tab);
+    $("tabbtn-"+t).setAttribute("aria-selected",String(t===tab));
+  });
+  if(tab==="navigate" && map) setTimeout(function(){ map.invalidateSize(); },60);
+  window.scrollTo(0,0);
+}
+
+/* ================= tides (NOAA, fetched live) ================= */
+var STATION_NAMES={"8735180":"Dauphin Island","8737048":"Mobile State Docks"};
+function chicagoDate(offsetDays){
+  var fmt=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"});
+  return fmt.format(new Date(Date.now()+offsetDays*86400000)).replace(/-/g,"");
+}
+function loadTides(){
+  $("station-8735180").setAttribute("aria-pressed",String(station==="8735180"));
+  $("station-8737048").setAttribute("aria-pressed",String(station==="8737048"));
+  $("tides-body").innerHTML="<p>Loading NOAA tide predictions…</p>";
+  var url="https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions"+
+    "&application=water-navigation-app&begin_date="+chicagoDate(0)+"&end_date="+chicagoDate(1)+
+    "&datum=MLLW&station="+station+"&time_zone=lst_ldt&units=english&interval=hilo&format=json";
+  var ctrl=("AbortController" in window) ? new AbortController() : null;
+  var timer=ctrl ? setTimeout(function(){ ctrl.abort(); },12000) : null;
+  fetch(url, ctrl?{signal:ctrl.signal}:undefined).then(function(res){
+    if(!res.ok) throw new Error("NOAA returned "+res.status);
+    return res.json();
+  }).then(function(data){
+    if(timer) clearTimeout(timer);
+    var preds=(data.predictions||[]).map(function(p){
+      return { date:new Date(p.t.replace(" ","T")), heightFt:Number(p.v), type:p.type };
+    });
+    if(!preds.length) throw new Error("No predictions returned");
+    var now=new Date(), nextIdx=preds.findIndex(function(p){return p.date>now;});
+    $("tides-body").innerHTML='<ul class="tidegrid">'+preds.map(function(p,i){
+      return '<li class="'+(i===nextIdx?"next":"")+'"><p class="k" style="margin:0">'+
+        (p.type==="H"?"High":"Low")+(i===nextIdx?" · next":"")+'</p><p class="t num" style="margin:2px 0">'+
+        p.date.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+'</p><p class="num small" style="margin:0;font-weight:600">'+
+        p.date.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"})+" · "+p.heightFt.toFixed(1)+" ft</p></li>";
+    }).join("")+"</ul>"+
+    '<p class="dim small">NOAA predictions for '+STATION_NAMES[station]+
+    " (feet, MLLW, station local time), fetched just now. Coastal stations — upriver, river stage and current matter more than tide.</p>";
+  }).catch(function(err){
+    if(timer) clearTimeout(timer);
+    $("tides-body").innerHTML="<p style=\"font-weight:600\">Couldn't reach the NOAA tide service just now ("+
+      esc(err.message)+"). Tides still matter — check NOAA tides for "+STATION_NAMES[station]+
+      ' before you launch.</p><div class="row"><button class="signalbtn" id="btn-tides-retry">Try again</button></div>';
+    $("btn-tides-retry").addEventListener("click",loadTides);
+  });
+}
+
+/* ================= trips & places lists ================= */
+function routeNm(r){
+  var s=0;
+  for(var i=1;i<r.waypoints.length;i++) s+=distNm(r.waypoints[i-1],r.waypoints[i]);
+  return s;
+}
+function renderTrips(){
+  var el=$("trips-list");
+  if(!store.routes.length){
+    el.innerHTML='<div class="trip"><p style="margin:0">No saved trips yet. Plot a route on the Navigate tab — bay, river, or lake — name it, attach your camping / ramp / fishing stops, and save it.</p></div>';
+    return;
+  }
+  el.innerHTML=store.routes.map(function(r){
+    var stops=(r.placeIds||[]).map(function(id){
+      return store.places.find(function(p){return p.id===id;});
+    }).filter(Boolean);
+    var nm=routeNm(r), ru=r.units||"nautical";
+    var hrs=r.speed ? nm/(ru==="nautical"?r.speed:r.speed*NM_PER_MI) : null;
+    return '<article class="trip"><div class="flexbetween" style="align-items:flex-start"><div><h3>'+esc(r.name)+
+      '</h3><p class="dim num" style="margin:0">'+fmtDist(nm,ru)+" · "+r.waypoints.length+" waypoints"+
+      (hrs?" · about "+fmtDuration(hrs)+" at "+r.speed+" "+(ru==="nautical"?"kn":"mph"):"")+
+      '</p></div><div style="display:flex;gap:8px"><button class="signalbtn" data-open="'+r.id+'">Open trip</button>'+
+      '<button class="iconbtn" data-delroute="'+r.id+'" aria-label="Delete trip '+esc(r.name)+'">Delete</button></div></div>'+
+      (stops.length
+        ? '<ol class="stoplist">'+stops.map(function(p,i){
+            return "<li><span>"+(i+1)+". "+KIND_GLYPH[p.kind]+" "+esc(p.name)+
+              ' <span class="dim small">· '+KIND_LABEL[p.kind]+'</span></span>'+
+              '<button data-viewplace="'+p.id+'">View</button></li>';
+          }).join("")+"</ol>"
+        : '<p class="dim">No stops attached — open the trip and tap your places under “Stops on this trip”, then save.</p>')+
+      "</article>";
+  }).join("");
+  bindListButtons(el);
+}
+function renderPlaces(){
+  var el=$("places-list");
+  if(!store.places.length){
+    el.innerHTML='<div class="placecard"><p style="margin:0">Nothing saved yet. Tap “Drop a new place”, tap the chart where it is, and name it.</p></div>';
+    return;
+  }
+  el.innerHTML=store.places.map(function(p){
+    return '<article class="placecard"><h3>'+KIND_GLYPH[p.kind]+" "+esc(p.name)+
+      '</h3><p class="dim small num" style="margin:0">'+KIND_LABEL[p.kind]+" · "+fmtCoords(p)+"</p>"+
+      (p.notes?'<p style="margin:8px 0 0">'+esc(p.notes)+"</p>":"")+
+      '<div class="row"><button class="signalbtn" data-routeto="'+p.id+'">Route to here</button>'+
+      '<button class="ghost" data-viewplace="'+p.id+'">Details</button></div></article>';
+  }).join("");
+  bindListButtons(el);
+}
+function bindListButtons(root){
+  Array.prototype.forEach.call(root.querySelectorAll("[data-open]"),function(b){
+    b.addEventListener("click",function(){
+      var r=store.routes.find(function(x){return x.id===b.getAttribute("data-open");});
+      if(r) loadRoute(r);
+    });
+  });
+  Array.prototype.forEach.call(root.querySelectorAll("[data-delroute]"),function(b){
+    b.addEventListener("click",function(){
+      var id=b.getAttribute("data-delroute");
+      store.routes=store.routes.filter(function(x){return x.id!==id;});
+      if(loadedRouteId===id) loadedRouteId=null;
+      saveStore(); renderTrips(); notice("Trip deleted.");
+    });
+  });
+  Array.prototype.forEach.call(root.querySelectorAll("[data-viewplace]"),function(b){
+    b.addEventListener("click",function(){
+      switchTab("navigate"); selectPlace(b.getAttribute("data-viewplace"));
+      var p=store.places.find(function(x){return x.id===b.getAttribute("data-viewplace");});
+      if(p&&map) map.setView([p.lat,p.lng],13);
+    });
+  });
+  Array.prototype.forEach.call(root.querySelectorAll("[data-routeto]"),function(b){
+    b.addEventListener("click",function(){
+      var p=store.places.find(function(x){return x.id===b.getAttribute("data-routeto");});
+      if(p) routeToPlace(p);
+    });
+  });
+}
+
+/* ================= backup / GPX ================= */
+function download(filename,text,type){
+  var blob=new Blob([text],{type:type||"application/json"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
+}
+function exportBackup(){
+  download("water-navigation-backup.json",
+    JSON.stringify({app:"water-navigation-app",exportedAt:new Date().toISOString(),store:store},null,2));
+  notice("Backup exported — keep it somewhere safe, or import it on your other device.");
+}
+function exportGpx(){
+  var wpts=store.places.map(function(p){
+    return '  <wpt lat="'+p.lat+'" lon="'+p.lng+'"><name>'+esc(p.name)+"</name>"+
+      (p.notes?"<desc>"+esc(p.notes)+"</desc>":"")+"<type>"+KIND_LABEL[p.kind]+"</type></wpt>";
+  }).join("\n");
+  var rtes=store.routes.map(function(r){
+    return "  <rte><name>"+esc(r.name)+"</name>\n"+r.waypoints.map(function(p,i){
+      return '    <rtept lat="'+p.lat+'" lon="'+p.lng+'"><name>'+(i+1)+"</name></rtept>";
+    }).join("\n")+"\n  </rte>";
+  }).join("\n");
+  download("water-navigation.gpx",
+    '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Water Navigation App" xmlns="http://www.topografix.com/GPX/1/1">\n'+
+    wpts+"\n"+rtes+"\n</gpx>\n","application/gpx+xml");
+  notice("GPX exported — most chart apps (Navionics, C-MAP, i-Boating) can import it.");
+}
+function importBackup(file){
+  var reader=new FileReader();
+  reader.onload=function(){
+    try{
+      var data=JSON.parse(String(reader.result));
+      var s=data.store||data;
+      if(!Array.isArray(s.routes)||!Array.isArray(s.places)) throw new Error("bad file");
+      var haveR={},haveP={},haveL={};
+      store.routes.forEach(function(r){haveR[r.id]=1;});
+      store.places.forEach(function(p){haveP[p.id]=1;});
+      store.logs.forEach(function(l){haveL[l.id]=1;});
+      var added=0;
+      s.routes.forEach(function(r){ if(r&&r.id&&!haveR[r.id]){store.routes.push(r);added++;} });
+      s.places.forEach(function(p){ if(p&&p.id&&!haveP[p.id]){store.places.push(p);added++;} });
+      (s.logs||[]).forEach(function(l){ if(l&&l.id&&!haveL[l.id]){store.logs.push(l);added++;} });
+      saveStore(); renderTrips(); renderPlaces(); renderStops(); renderLogs(); drawOverlay();
+      notice(added?("Imported "+added+" item"+(added===1?"":"s")+" into this device's library.")
+                  :"Nothing new in that backup — everything in it is already here.");
+    }catch(e){ notice("That file doesn't look like a Water Navigation backup."); }
+  };
+  reader.readAsText(file);
+}
+
+/* ================= comparison (researched 11 Dec 2026) ================= */
+var CRITERIA=["Price","Chart quality","Inland / river coverage","Route planning & auto-routing",
+  "On-water navigation","Tides & weather","Offline use","Phone + computer","Saved places & camping","Ease of use"];
+var APPS=[
+ {name:"Ours (this app)",tag:"Free, built for Bruce's waters",ours:true,rows:{
+  "Price":"Free. No subscription, nothing expires.",
+  "Chart quality":"Street/satellite base + OpenSeaMap buoys & seamarks. No depth contours — the big gap vs. paid charts.",
+  "Inland / river coverage":"Works the same on Mobile/Tensaw/Alabama River and lakes; distance markers every mile. No river depth/shoal data.",
+  "Route planning & auto-routing":"Tap-to-plot waypoints, leg distance + true bearing, ETA. Manual only — no auto-routing around shoals.",
+  "On-water navigation":"GPS position, follow mode, speed/heading readout. No track recording, anchor alarm, or AIS.",
+  "Tides & weather":"NOAA tide predictions (Dauphin Island / Mobile State Docks). No weather layer yet.",
+  "Offline use":"Needs signal for chart tiles — a real weakness upriver and offshore.",
+  "Phone + computer":"Runs in any phone or computer browser, separate from Muse; Add to Home Screen for one-tap access. Saved trips/places sync across devices with a private sync code (hosted sync); backup/GPX export too.",
+  "Saved places & camping":"Unlimited named camp/ramp/fishing/fuel pins with notes, attached to trips as stops. Built for exactly this.",
+  "Ease of use":"Big buttons, one job per screen, readable in glare."}},
+ {name:"Navionics Boating",tag:"Best overall",rows:{
+  "Price":"$49.99/yr U.S. & Canada (Garmin, verified live). No usable free tier.",
+  "Chart quality":"Excellent — 1-ft SonarChart contours, relief & satellite shading, NOAA charts. Contours can be interpolated, not survey truth.",
+  "Inland / river coverage":"Strongest all-round: Alabama lakes, rivers and coast in one package; Delta channels + community hazards.",
+  "Route planning & auto-routing":"Dock-to-dock Auto Guidance+ with draft/clearance, ETA, fuel. Benchmark — still inspect narrow-river legs.",
+  "On-water navigation":"GPS/track, night mode, shallow shading; AIS only via Wi-Fi receiver. No anchor alarm verified.",
+  "Tides & weather":"Tides, currents, hourly weather, wind, buoys in-app.",
+  "Offline use":"Downloadable charts — but tied to subscription; lapsed = charts can disappear. Renew & download before trips.",
+  "Phone + computer":"Weak spot: Android/iOS + plotter sync; computer route planner reportedly removed. Plan on phone, GPX in/out.",
+  "Saved places & camping":"Markers with photos, ActiveCaptain POIs (marinas/ramps/hazards). Notes/campsite layer not verified.",
+  "Ease of use":"Familiar chartplotter feel; dense menus can overwhelm at first."}},
+ {name:"Aqua Map",tag:"Best value · best river data",rows:{
+  "Price":"US charts $9.99/yr; +Expert $14.99 / +Master $24.99 (totals $24.98 / $34.98).",
+  "Chart quality":"Official NOAA charts, weekly updates. Lake fishing contours less detailed than Navionics.",
+  "Inland / river coverage":"Excellent with Master: 90k+ Army Corps surveys + 54k+ Coast Guard aids — best official shoal/channel data. Some survey depths interpolated; cross-check markers.",
+  "Route planning & auto-routing":"Auto/manual/hybrid planner; Route Explorer flags hazards, bridges, locks, fuel along the route.",
+  "On-water navigation":"GPS tracks, next-waypoint ETA, anchor alarm; AIS via instruments (Expert/Master).",
+  "Tides & weather":"Tide/current predictions & simulation; marine forecast in Expert/Master (~40-hour).",
+  "Offline use":"Strong — downloaded official charts work offline.",
+  "Phone + computer":"Web Chart Viewer exists, but sync is manual (save/re-import, creates copies) — clunky for a place library.",
+  "Saved places & camping":"Markers/routes/tracks; ActiveCaptain + Waterway Guide POIs. No campsite database or rich notes verified.",
+  "Ease of use":"Clean chart display; modular pricing is confusing at first."}},
+ {name:"C-MAP",tag:"Cheapest paid · best notes/sync, inland unproven",rows:{
+  "Price":"Premium reported $14.99/yr — confirm in-app; store listings show other annual prices too.",
+  "Chart quality":"Very good coast; Premium adds shaded relief, hi-res bathymetry, satellite overlay.",
+  "Inland / river coverage":"Uncertain in the app — Alabama river/Delta/small-lake depth detail unverified. Inspect your exact waters in the free viewer before paying.",
+  "Route planning & auto-routing":"Manual + autorouting even free; mixed reports — one review had it routing through 1–2 ft. Rebuild river legs by hand.",
+  "On-water navigation":"Premium: full GPS, AIS, anchor alert. Free tier has NO GPS position — planning only.",
+  "Tides & weather":"Marine weather + 5-day route weather (Premium); tide/current display weak or absent per reviews.",
+  "Offline use":"Premium only (unlimited downloads). Free is online-only.",
+  "Phone + computer":"Excellent — plan on PC/web, syncs routes/waypoints/tracks; GPX free.",
+  "Saved places & camping":"Best explicit tools: icon + photo + notes per waypoint; marina/harbor/beach/fuel POIs. No campsite layer verified.",
+  "Ease of use":"Clean and easy to read; Android crash/login complaints."}},
+ {name:"Savvy Navvy",tag:"Best free · easiest, priciest paid",rows:{
+  "Price":"US Free plan; Premium $129/yr (verified live). Most expensive paid option here.",
+  "Chart quality":"Simplified, clutter-free charts from NOAA/others — least detail, weak fishing contours.",
+  "Inland / river coverage":"Weak–moderate, improving (2,200+ lakes added 2026); assume Delta/river detail trails the others until inspected.",
+  "Route planning & auto-routing":"Smartest planning: tide/weather-aware routing, departure scheduling, course-to-steer.",
+  "On-water navigation":"GPS tracking, COG/SOG, internet AIS (3 nm free); anchor alarm/satellite Premium.",
+  "Tides & weather":"Excellent integration; tidal-height graph is Premium-only (not in US Free).",
+  "Offline use":"Premium only — Free needs signal, a real limit in the Delta/offshore.",
+  "Phone + computer":"Excellent — web + apps, up to 5 devices, synced.",
+  "Saved places & camping":"Named pins + marina/anchorage POIs; Free caps saved routes/tracks/points at 5 each. No ramps/campsites layer verified.",
+  "Ease of use":"Simplest of the bunch — 'Google Maps for boats'."}},
+ {name:"i-Boating",tag:"Strong inland/lakes + computer",rows:{
+  "Price":"US packs ~$19.99–$29.99; renewal terms unclear (1-yr updates vs one-time) — confirm in-app.",
+  "Chart quality":"NOAA vector + raster, HD 1/3-ft lake bathymetry where available; 7,000+ lake maps.",
+  "Inland / river coverage":"Strong — explicit Army Corps inland-river maps; Alabama lakes incl. Big Creek Lake with ramps/attractors. Delta creeks still need in-app check.",
+  "Route planning & auto-routing":"Manual multi-point + slip-to-slip auto-routing, voice prompts, off-route alerts; GPX/KML.",
+  "On-water navigation":"Auto-follow, track overlay, course-up, anchor alarm; AIS via receiver.",
+  "Tides & weather":"US tide/current predictions, weather/wind overlay; less polished presentation.",
+  "Offline use":"Paid chart packs download for offline use.",
+  "Phone + computer":"Best true computer option: Android/iOS/Windows/Mac + cloud sync.",
+  "Saved places & camping":"Named/icon waypoints, ramp/marina/attractor POIs, land-ownership overlay (helps judge public bank — not camping permission). Notes/photos not verified.",
+  "Ease of use":"Feature-rich but dated, cluttered interface."}}
+];
+var VERDICTS=[
+ ["Best overall","Navionics Boating — $49.99/yr","Only app strong everywhere at once: bay, Delta rivers, lakes, 1-ft contours, dock-to-dock routing, offline. Weak computer planning."],
+ ["Best value","Aqua Map — $9.99/yr, $34.98 with Master","Official NOAA charts; Master adds Army Corps shoal surveys + Coast Guard aids — strongest river data. Sync is clunky."],
+ ["Cheapest paid","C-MAP Premium — reported $14.99/yr","Best camping-spot notes/photos and phone+computer sync, but inland Alabama detail in the app is unproven — check the free viewer first."],
+ ["Best free","Savvy Navvy US Free","Real charts + GPS + smart routing, but 5 saved places and no offline — a fair-weather backup, not a sole navigator. Premium is $129/yr."],
+ ["Inland ranking","Navionics › Aqua Map+Master › i-Boating › C-MAP › Savvy","For Mobile/Tensaw/Alabama River and lakes. i-Boating (~$19.99–$29.99) has the broadest lake/river package and true computer apps."],
+ ["Camping reality check","No verified campsite database — anywhere","None of these apps has a proven Delta/river campsite layer. Your own saved pins (here or in C-MAP) are the library. Export GPX backups where you can."]
+];
+var SOURCES=[
+ ["Garmin — Navionics Boating U.S. & Canada $49.99","https://www.garmin.com/en-US/p/904463/"],
+ ["Aqua Map pricing (Expert/Master, Corps & Coast Guard data)","https://www.aquamap.app/pricing"],
+ ["Savvy Navvy US plans (Free / Premium $129)","https://www.savvy-navvy.com/premium"],
+ ["C-MAP app (free vs Premium, waypoints, sync)","https://www.c-map.com/app/"],
+ ["i-Boating (App Store listing)","https://apps.apple.com/us/app/i-boating-marine-charts-gps/id994992062"],
+ ["USACE Mobile District — Alabama River navigation charts","https://www.sam.usace.army.mil/Missions/Civil-Works/Navigation/Black-Warrior-and-Tombigbee-River/BWT-Alabama-Rivers-Navigation/ALR-Charts/"]
+];
+function renderCompare(){
+  $("verdicts").innerHTML=VERDICTS.map(function(v){
+    return '<article class="verdict"><p class="kick" style="margin:0">'+esc(v[0])+"</p><h3>"+esc(v[1])+
+      '</h3><p style="margin:0">'+esc(v[2])+"</p></article>";
+  }).join("");
+  $("compare-table").innerHTML='<table><caption class="sr-only">Comparison of our navigation app against Navionics, Aqua Map, C-MAP, Savvy Navvy, and i-Boating</caption><thead><tr><th scope="col">Criterion</th>'+
+    APPS.map(function(a){
+      return '<th scope="col" class="'+(a.ours?"ours":"")+'"><span style="display:block;font-size:1rem;font-weight:800">'+
+        esc(a.name)+'</span><span class="small" style="font-weight:600;opacity:.75">'+esc(a.tag)+"</span></th>";
+    }).join("")+"</tr></thead><tbody>"+
+    CRITERIA.map(function(c){
+      return '<tr><th scope="row">'+esc(c)+"</th>"+APPS.map(function(a){
+        return '<td class="'+(a.ours?"ours":"")+'">'+esc(a.rows[c])+"</td>";
+      }).join("")+"</tr>";
+    }).join("")+"</tbody></table>";
+  $("compare-cards").innerHTML=APPS.map(function(a){
+    return '<article class="appcard'+(a.ours?" ours":"")+'"><h3 style="font-size:1.3rem">'+esc(a.name)+
+      '</h3><p class="tag" style="margin:0">'+esc(a.tag)+"</p><dl>"+
+      CRITERIA.map(function(c){ return "<dt>"+esc(c)+"</dt><dd>"+esc(a.rows[c])+"</dd>"; }).join("")+
+      "</dl></article>";
+  }).join("");
+  $("sources").innerHTML=SOURCES.map(function(s){
+    return '<li><a href="'+s[1]+'" target="_blank" rel="noopener">'+esc(s[0])+"</a></li>";
+  }).join("");
+}
+
+/* ================= field-test log ================= */
+function renderRating(){
+  $("rating-btns").innerHTML=[1,2,3,4,5].map(function(n){
+    return '<button data-rating="'+n+'" aria-label="'+n+' out of 5" aria-pressed="'+
+      (rating!=null&&n<=rating)+'">'+n+"</button>";
+  }).join("");
+  Array.prototype.forEach.call($("rating-btns").querySelectorAll("[data-rating]"),function(b){
+    b.addEventListener("click",function(){
+      var n=Number(b.getAttribute("data-rating"));
+      rating = rating===n ? null : n;
+      renderRating();
+    });
+  });
+}
+function renderLogs(){
+  var el=$("logs-list");
+  if(!store.logs.length){
+    el.innerHTML='<p class="dim">No tests logged yet — first run on familiar water, then compare.</p>';
+    return;
+  }
+  el.innerHTML=store.logs.map(function(log){
+    return '<div class="logitem"><div class="flexbetween" style="align-items:flex-start"><p style="margin:0;font-weight:800">'+
+      esc(log.appName)+(log.rating?' <span class="num" style="color:var(--accent)">· '+log.rating+"/5</span>":"")+
+      '</p><button class="iconbtn" data-dellog="'+log.id+'" aria-label="Delete test log for '+esc(log.appName)+'">Delete</button></div>'+
+      '<p class="dim small" style="margin:2px 0">'+
+      new Date(log.createdAt).toLocaleDateString([],{month:"short",day:"numeric",year:"numeric"})+
+      (log.routeDesc?" · "+esc(log.routeDesc):"")+"</p>"+
+      (log.notes?'<p style="margin:4px 0 0">'+esc(log.notes)+"</p>":"")+"</div>";
+  }).join("");
+  Array.prototype.forEach.call(el.querySelectorAll("[data-dellog]"),function(b){
+    b.addEventListener("click",function(){
+      store.logs=store.logs.filter(function(l){return l.id!==b.getAttribute("data-dellog");});
+      saveStore(); renderLogs();
+    });
+  });
+}
+
+/* ================= wiring & init ================= */
+function init(){
+  ["navigate","trips","compare"].forEach(function(t){
+    $("tabbtn-"+t).addEventListener("click",function(){ switchTab(t); });
+  });
+  $("jumps").innerHTML=JUMPS.map(function(j,i){
+    return '<button data-jump="'+i+'">'+esc(j.name)+"</button>";
+  }).join("");
+  Array.prototype.forEach.call($("jumps").querySelectorAll("[data-jump]"),function(b){
+    b.addEventListener("click",function(){
+      var j=JUMPS[Number(b.getAttribute("data-jump"))];
+      if(map) map.setView([j.lat,j.lng],j.zoom);
+    });
+  });
+  $("btn-base").addEventListener("click",function(){
+    base = base==="chart" ? "satellite" : "chart";
+    if(map&&baseLayer){ map.removeLayer(baseLayer); baseLayer=makeBaseLayer(); baseLayer.addTo(map); baseLayer.bringToBack(); }
+    syncControls();
+  });
+  $("btn-seamarks").addEventListener("click",function(){
+    seamarks=!seamarks;
+    if(map){
+      if(seamarks){ seamarkLayer=makeSeamarkLayer(); seamarkLayer.addTo(map); }
+      else if(seamarkLayer){ map.removeLayer(seamarkLayer); seamarkLayer=null; }
+    }
+    syncControls();
+  });
+  $("btn-place-mode").addEventListener("click",function(){
+    setMode(mode==="place"?"route":"place");
+    if(mode==="place") notice("Tap the chart where the place is, then name it.");
+  });
+  $("btn-gps").addEventListener("click",function(){ setGps(!gpsOn); });
+  $("btn-center").addEventListener("click",function(){
+    if(gps&&map) map.setView([gps.lat,gps.lng],Math.max(map.getZoom(),13));
+    else notice("Still waiting for a GPS fix.");
+  });
+  $("btn-follow").addEventListener("click",function(){
+    follow=!follow; syncControls();
+    if(follow&&gps&&map) map.panTo([gps.lat,gps.lng]);
+  });
+  $("btn-save-place").addEventListener("click",savePlace);
+  $("btn-cancel-place").addEventListener("click",hidePlaceForm);
+  $("units-nautical").addEventListener("click",function(){ setUnits("nautical"); });
+  $("units-statute").addEventListener("click",function(){ setUnits("statute"); });
+  $("speed").addEventListener("input",renderRoute);
+  $("btn-save-route").addEventListener("click",saveCurrentRoute);
+  $("btn-undo").addEventListener("click",function(){
+    if(!routeHistory.length){ notice("Nothing to undo."); return; }
+    waypoints=routeHistory.pop(); drawOverlay(); renderRoute();
+  });
+  $("btn-reverse").addEventListener("click",function(){
+    if(waypoints.length<2){ notice("Plot at least two waypoints first."); return; }
+    setRoute(waypoints.slice().reverse());
+  });
+  $("btn-clear").addEventListener("click",function(){
+    setRoute([]); loadedRouteId=null; attachedPlaceIds=[]; $("route-name").value="";
+    renderStops(); notice("Route cleared. Saved trips are untouched.");
+  });
+  $("station-8735180").addEventListener("click",function(){ station="8735180"; loadTides(); });
+  $("station-8737048").addEventListener("click",function(){ station="8737048"; loadTides(); });
+  $("btn-drop-place").addEventListener("click",function(){
+    switchTab("navigate"); setMode("place");
+    notice("Tap the chart where the place is, then name it.");
+  });
+  $("btn-sync-connect").addEventListener("click",function(){ connectSync($("sync-prompt-code").value); });
+  $("btn-sync-generate").addEventListener("click",function(){
+    $("sync-prompt-code").value = generateSyncCode();
+    notice("Code generated — write it down, then tap Connect & sync. You'll enter this same code on each device.");
+  });
+  $("btn-sync-skip").addEventListener("click",function(){
+    syncSkipped = true;
+    try{ localStorage.setItem(SYNC_SKIP_KEY,"1"); }catch(e){}
+    renderSyncUI();
+    notice("No problem — everything stays on this device. You can set up sync anytime on the Trips & Places tab.");
+  });
+  $("btn-sync-save").addEventListener("click",function(){ connectSync($("sync-code").value); });
+  $("btn-sync-now").addEventListener("click",function(){
+    if(!syncCode){ notice("Set a sync code first, then Sync now will use it."); return; }
+    pullSync();
+  });
+  $("btn-sync-generate2").addEventListener("click",function(){
+    $("sync-code").value = generateSyncCode();
+    notice("New code generated — tap Save code & sync, then enter this same code on your other devices.");
+  });
+  $("btn-sync-off").addEventListener("click",function(){
+    syncCode = ""; syncSkipped = true;
+    try{
+      localStorage.removeItem(SYNC_CODE_KEY);
+      localStorage.setItem(SYNC_SKIP_KEY,"1");
+    }catch(e){}
+    renderSyncUI();
+    notice("Sync turned off on this device. Your library stays saved here; other devices keep theirs.");
+  });
+  window.addEventListener("focus",function(){
+    if(syncCode && Date.now() - lastPullAt > 15000) pullSync();
+  });
+  window.addEventListener("online",function(){ if(syncCode) pullSync(); });
+  $("btn-export").addEventListener("click",exportBackup);
+  $("btn-export-gpx").addEventListener("click",exportGpx);
+  $("btn-import").addEventListener("click",function(){ $("import-file").click(); });
+  $("import-file").addEventListener("change",function(e){
+    if(e.target.files&&e.target.files[0]) importBackup(e.target.files[0]);
+    e.target.value="";
+  });
+  $("btn-add-log").addEventListener("click",function(){
+    var app=$("log-app").value.trim();
+    if(!app){ $("log-msg").textContent="Which app did you test?"; return; }
+    store.logs.unshift({ id:uid(), appName:app, routeDesc:$("log-route").value.trim(),
+      rating:rating, notes:$("log-notes").value.trim(), createdAt:new Date().toISOString() });
+    saveStore();
+    $("log-route").value=""; $("log-notes").value=""; rating=null;
+    renderRating(); renderLogs();
+    $("log-msg").textContent= syncCode ? "Test logged — syncing to your other devices." : "Test logged on this device.";
+  });
+  initMap();
+  syncControls();
+  renderRoute(); renderTrips(); renderPlaces();
+  renderCompare(); renderRating(); renderLogs();
+  renderSyncUI();
+  if(syncCode) pullSync();
+  loadTides();
+}
+document.addEventListener("DOMContentLoaded",init);
+</script>
+</body>
+</html>
