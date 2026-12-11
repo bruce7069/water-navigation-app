@@ -188,7 +188,7 @@
   .toggle-row .state{flex:0 0 auto;border-radius:999px;padding:6px 16px;background:var(--border);
     color:var(--text);font-size:.92rem}
   .toggle-row[aria-pressed="true"] .state{background:var(--signal);color:#06283d}
-  .hud{position:absolute;top:8px;left:8px;right:8px;z-index:700;display:grid;
+  .hud{position:absolute;top:78px;left:8px;right:8px;z-index:700;display:grid;
     grid-template-columns:repeat(3,1fr);gap:6px}
   .hud-cell{background:rgba(6,40,61,.94);color:#fff;border-radius:14px;padding:8px 10px;min-height:62px}
   .hud-lab{display:block;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#a8c4d6}
@@ -245,6 +245,51 @@
     width:38px;height:38px;display:flex;align-items:center;justify-content:center;font-size:18px;
     box-shadow:0 2px 8px rgba(0,0,0,.45)}
   @media print{.thumbbar,.sheet,.hud{display:none!important}}
+
+  /* ===== place search ===== */
+  .searchwrap{position:absolute;top:8px;left:8px;right:8px;z-index:950}
+  @media(min-width:900px){.searchwrap{right:auto;width:560px;left:12px;top:12px}}
+  .searchbar{display:flex;align-items:stretch;gap:0;background:var(--surface);border-radius:16px;
+    box-shadow:0 4px 18px rgba(6,40,61,.4);overflow:hidden;border:2px solid var(--panel)}
+  .searchbar .sicon{display:flex;align-items:center;padding:0 4px 0 14px;color:var(--accent);flex:0 0 auto}
+  .searchbar .sicon svg{width:26px;height:26px}
+  .searchbar input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);
+    font-size:1.12rem;font-weight:600;padding:14px 6px;min-height:58px;outline:none}
+  .searchbar input::placeholder{color:var(--dim);font-weight:500}
+  .search-clear{flex:0 0 auto;min-width:48px;font-size:1.2rem;font-weight:800;color:var(--dim)}
+  .search-go{flex:0 0 auto;background:var(--signal);color:#06283d;font-weight:800;
+    font-size:1.05rem;padding:0 20px;min-height:58px}
+  body.night .search-go{color:#1c0505}
+  .search-results{margin-top:6px;background:var(--surface);border-radius:16px;
+    box-shadow:0 6px 24px rgba(6,40,61,.4);overflow:hidden;max-height:52dvh;overflow-y:auto}
+  .search-results .shead{padding:10px 16px 2px;font-size:.8rem;font-weight:800;
+    text-transform:uppercase;letter-spacing:.05em;color:var(--dim)}
+  .search-result{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+    padding:12px 16px;min-height:60px;border-top:1px solid var(--border)}
+  .search-result:first-of-type{border-top:0}
+  .search-result .pin{flex:0 0 auto;width:36px;height:36px;border-radius:50%;
+    background:var(--panel);color:var(--signal);display:flex;align-items:center;justify-content:center}
+  .search-result .pin svg{width:20px;height:20px}
+  .search-result .rname{display:block;font-weight:800;font-size:1.05rem;line-height:1.25}
+  .search-result .rarea{display:block;color:var(--dim);font-size:.9rem;line-height:1.3}
+  .search-result .rdist{flex:0 0 auto;font-weight:800;color:var(--accent);font-size:.95rem}
+  .search-msg{padding:16px;font-weight:600;line-height:1.45}
+  .search-attr{padding:8px 16px 12px;color:var(--dim);font-size:.78rem}
+  .search-card{margin-top:6px;background:var(--panel);color:#fff;border-radius:16px;
+    box-shadow:0 6px 24px rgba(6,40,61,.45);padding:14px 16px}
+  .search-card h2{margin:0;font-size:1.2rem;line-height:1.25}
+  .search-card .area{color:#a8c4d6;margin:2px 0 0;font-size:.95rem}
+  .search-card .row{margin-top:12px;display:grid;grid-template-columns:1.3fr 1.15fr .65fr}
+  .search-card .row button{padding-left:8px;padding-right:8px;font-size:1rem;line-height:1.25}
+  .search-card .ghost{background:rgba(255,255,255,.14);color:#fff}
+  .search-pin{background:#b3381e;border:3px solid #fff;border-radius:50% 50% 50% 4px;
+    width:38px;height:38px;transform:rotate(-45deg);box-shadow:0 3px 10px rgba(0,0,0,.5);
+    display:flex;align-items:center;justify-content:center}
+  .search-pin i{width:14px;height:14px;border-radius:50%;background:#fff;display:block}
+  .search-tip{background:rgba(6,40,61,.94);color:#fff;border:0;border-radius:10px;
+    font-weight:800;font-size:.95rem;padding:6px 10px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  .search-tip:before{display:none}
+  @media print{.searchwrap{display:none!important}}
 </style>
 </head>
 <body>
@@ -262,6 +307,30 @@
   <main id="tab-navigate">
     <section class="mapbox" aria-label="Nautical chart">
       <div id="map"></div>
+      <div class="searchwrap" id="searchwrap">
+        <form class="searchbar" id="search-form" role="search">
+          <span class="sicon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21" stroke-linecap="round"/></svg>
+          </span>
+          <label class="sr-only" for="search-input">Search for a place</label>
+          <input type="search" id="search-input" placeholder="Search place, river, ramp, campground…"
+                 autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search"
+                 aria-describedby="search-hint" />
+          <button type="button" class="search-clear hidden" id="search-clear" aria-label="Clear search">✕</button>
+          <button type="submit" class="search-go" id="search-go">Search</button>
+        </form>
+        <p class="sr-only" id="search-hint">Type a place name like Escatawpa Hollow, then tap Search or pick a result and the chart will fly there.</p>
+        <div class="search-results hidden" id="search-results" role="listbox" aria-label="Search results"></div>
+        <section class="search-card hidden" id="search-card" aria-label="Found place">
+          <h2 id="search-card-name"></h2>
+          <p class="area num" id="search-card-area"></p>
+          <div class="row">
+            <button class="signalbtn" id="search-route" style="flex:1">Start route here</button>
+            <button class="ghost" id="search-save">Save as place</button>
+            <button class="ghost" id="search-dismiss">Clear</button>
+          </div>
+        </section>
+      </div>
       <div id="hud" class="hud hidden" aria-label="On-water readout">
         <div class="hud-cell"><span class="hud-lab" id="hud-speed-lab">Speed kn</span><span class="hud-val num" id="hud-speed">—</span></div>
         <div class="hud-cell"><span class="hud-lab">Course</span><span class="hud-val num" id="hud-course">—</span></div>
@@ -727,7 +796,9 @@ var placeDraft=null, editingPlaceId=null, placeKind="camp";
 var station="8735180", rating=null;
 var labelsOn=true, radarOn=false, radarLayer=null, labelsLayer=null;
 var night=false, openSheetName=null, navTargetIdx=null;
-var gpsLayer=null, trackLayer=null, anchorLayer=null;
+var gpsLayer=null, trackLayer=null, anchorLayer=null, searchLayer=null;
+var searchResult=null, searchCache={}, searchSeq=0, searchTimer=null, searchAbort=null;
+var searchList=[], searchQueryDone="";
 var track={recording:false,points:[],distNm:0};
 var savedTracks=[], viewingTrackId=null;
 var anchor=null, anchorSilenced=false, audioCtx=null, beepTimer=null;
@@ -842,7 +913,8 @@ function initMap(){
   anchorLayer=L.layerGroup().addTo(map);
   gpsLayer=L.layerGroup().addTo(map);
   simLayer=L.layerGroup().addTo(map);
-  map.on("click",function(e){ onMapTap({lat:e.latlng.lat,lng:e.latlng.lng}); });
+  searchLayer=L.layerGroup().addTo(map);
+  map.on("click",function(e){ hideSearchResults(); onMapTap({lat:e.latlng.lat,lng:e.latlng.lng}); });
   map.on("dragstart",function(){ if(follow){ follow=false; syncControls(); } });
   drawOverlay(); drawTrack(); drawAnchor();
 }
@@ -1919,6 +1991,180 @@ function stopSim(){
   if(simLayer) simLayer.clearLayers();
 }
 
+/* ================= place search =================
+   Free-form place search via OpenStreetMap Nominatim (no API key),
+   biased to the Mobile Bay / Gulf Coast viewbox. Saved places match
+   instantly on-device and sit on top; typing is debounced and repeat
+   queries are cached so the free service isn't hammered. */
+function searchPinSvg(){
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'+
+    '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+}
+function localSearchResults(q){
+  var needle=q.toLowerCase(), out=[];
+  var coord=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(coord){
+    var la=parseFloat(coord[1]), ln=parseFloat(coord[2]);
+    if(Math.abs(la)<=90 && Math.abs(ln)<=180)
+      out.push({name:"Coordinates "+fmtCoords({lat:la,lng:ln}),area:"Typed-in latitude, longitude",
+                lat:la,lng:ln,bbox:null,source:"coords"});
+  }
+  store.places.forEach(function(p){
+    if(p.name.toLowerCase().indexOf(needle)>=0 ||
+       (p.notes||"").toLowerCase().indexOf(needle)>=0)
+      out.push({name:p.name,area:"Your saved place · "+KIND_LABEL[p.kind]+" · "+fmtCoords(p),
+                lat:p.lat,lng:p.lng,bbox:null,source:"saved",placeId:p.id});
+  });
+  return out;
+}
+function searchDistLabel(r){
+  var from=gps||(map?{lat:map.getCenter().lat,lng:map.getCenter().lng}:null);
+  if(!from) return "";
+  return fmtDist(distNm(from,r),units)+(gps?"":" away");
+}
+function renderSearchResults(local,remote,msg){
+  var el=$("search-results");
+  searchList=local.concat(remote||[]);
+  var html="";
+  if(local.length)
+    html+='<p class="shead">Your saved places</p>'+local.map(function(r,i){
+      return searchResultHtml(r,i);
+    }).join("");
+  if(remote && remote.length)
+    html+=(local.length?'<p class="shead">Places</p>':"")+remote.map(function(r,i){
+      return searchResultHtml(r,local.length+i);
+    }).join("");
+  if(msg) html+='<p class="search-msg">'+esc(msg)+"</p>";
+  if(remote && remote.length)
+    html+='<p class="search-attr">Place search © OpenStreetMap contributors</p>';
+  el.innerHTML=html;
+  el.classList.toggle("hidden",!html);
+  Array.prototype.forEach.call(el.querySelectorAll("[data-search-idx]"),function(b){
+    b.addEventListener("click",function(){
+      var r=searchList[Number(b.getAttribute("data-search-idx"))];
+      if(r) selectSearchResult(r);
+    });
+  });
+}
+function searchResultHtml(r,idx){
+  return '<button type="button" class="search-result" role="option" data-search-idx="'+idx+'">'+
+    '<span class="pin">'+searchPinSvg()+'</span><span style="flex:1;min-width:0">'+
+    '<span class="rname">'+esc(r.name)+'</span>'+
+    (r.area?'<span class="rarea">'+esc(r.area)+"</span>":"")+"</span>"+
+    '<span class="rdist num">'+esc(searchDistLabel(r))+"</span></button>";
+}
+function hideSearchResults(){ $("search-results").classList.add("hidden"); }
+function runSearch(q,flyFirst){
+  q=(q||"").trim();
+  var local=localSearchResults(q);
+  if(q.length<3){
+    renderSearchResults(local,null,
+      q.length?"Keep typing — a place name, river, ramp, or campground.":
+               "Type a place name — try “Escatawpa Hollow” or “Dauphin Island”.");
+    return;
+  }
+  if(searchCache[q]){
+    searchQueryDone=q;
+    if(flyFirst && (local.length||searchCache[q].length)){
+      selectSearchResult(local[0]||searchCache[q][0]);
+    }else{
+      renderSearchResults(local,searchCache[q],
+        searchCache[q].length||local.length?"":
+        "No match for “"+q+"”. Try adding the town or state — like “Escatawpa Hollow, Alabama”.");
+    }
+    return;
+  }
+  renderSearchResults(local,null,"Searching for “"+q+"”…");
+  var seq=++searchSeq;
+  if(searchAbort) try{ searchAbort.abort(); }catch(e){}
+  searchAbort=("AbortController" in window)?new AbortController():null;
+  var url="https://nominatim.openstreetmap.org/search?format=json&limit=6"+
+    "&viewbox=-89.2,31.4,-86.8,29.8&accept-language=en&q="+encodeURIComponent(q);
+  fetch(url,searchAbort?{signal:searchAbort.signal}:undefined)
+  .then(function(res){ if(!res.ok) throw new Error("search "+res.status); return res.json(); })
+  .then(function(rows){
+    if(seq!==searchSeq) return;
+    var remote=(rows||[]).map(function(row){
+      var parts=String(row.display_name||"").split(", ");
+      return { name:row.name||parts[0]||q,
+               area:parts.slice(row.name&&parts[0]===row.name?1:0).join(", "),
+               lat:parseFloat(row.lat), lng:parseFloat(row.lon),
+               bbox:row.boundingbox||null, source:"osm" };
+    }).filter(function(r){ return isFinite(r.lat)&&isFinite(r.lng); });
+    /* Drop online duplicates of a saved place at the same spot. */
+    remote=remote.filter(function(r){
+      return !local.some(function(l){ return distNm(l,r)<0.05; });
+    });
+    searchCache[q]=remote; searchQueryDone=q;
+    if(flyFirst && (local.length||remote.length)){
+      selectSearchResult(local[0]||remote[0]);
+    }else{
+      renderSearchResults(local,remote,
+        remote.length||local.length?"":
+        "No match for “"+q+"”. Try adding the town or state — like “Escatawpa Hollow, Alabama”, or check the spelling.");
+    }
+  }).catch(function(err){
+    if(seq!==searchSeq || (err&&err.name==="AbortError")) return;
+    renderSearchResults(local,null,
+      "Couldn't reach place search — check your signal and try again."+
+      (local.length?" Your saved matches above still work.":""));
+  });
+}
+function selectSearchResult(r){
+  searchResult=r;
+  hideSearchResults();
+  $("search-input").value=r.name;
+  $("search-clear").classList.remove("hidden");
+  if(document.activeElement===$("search-input")) $("search-input").blur();
+  follow=false; syncControls();
+  if(map){
+    if(r.bbox && r.bbox.length===4){
+      var b=L.latLngBounds([parseFloat(r.bbox[0]),parseFloat(r.bbox[2])],
+                           [parseFloat(r.bbox[1]),parseFloat(r.bbox[3])]);
+      map.flyToBounds(b.pad(0.35),{maxZoom:14,duration:1.2});
+    }else{
+      map.flyTo([r.lat,r.lng],13,{duration:1.2});
+    }
+  }
+  if(searchLayer){
+    searchLayer.clearLayers();
+    var marker=L.marker([r.lat,r.lng],{
+      icon:L.divIcon({className:"",html:'<div class="search-pin"><i></i></div>',
+                      iconSize:[38,38],iconAnchor:[19,34]}),
+      bubblingMouseEvents:false}).addTo(searchLayer);
+    marker.bindTooltip(esc(r.name),{permanent:true,direction:"top",offset:[0,-36],className:"search-tip"});
+    marker.on("click",function(){ showSearchCard(r); });
+  }
+  showSearchCard(r);
+}
+function showSearchCard(r){
+  $("search-card-name").textContent=r.name;
+  var bits=[];
+  if(r.area) bits.push(r.area);
+  bits.push(fmtCoords(r));
+  var d=searchDistLabel(r);
+  if(d) bits.push((gps?"":"about ")+d+(gps?" from you":""));
+  $("search-card-area").textContent=bits.join(" · ");
+  $("search-save").classList.toggle("hidden",r.source==="saved");
+  $("search-card").classList.remove("hidden");
+}
+function clearSearch(){
+  searchResult=null; searchList=[]; searchQueryDone="";
+  if(searchLayer) searchLayer.clearLayers();
+  $("search-card").classList.add("hidden");
+  hideSearchResults();
+  $("search-input").value="";
+  $("search-clear").classList.add("hidden");
+}
+function guessPlaceKind(r){
+  var s=(r.name+" "+(r.area||"")).toLowerCase();
+  if(/campground|camp|park/.test(s)) return "camp";
+  if(/ramp|launch/.test(s)) return "ramp";
+  if(/marina|fuel/.test(s)) return "fuel";
+  if(/fishing|pier/.test(s)) return "fishing";
+  return "other";
+}
+
 /* ================= wiring & init ================= */
 function init(){
   ["navigate","trips","compare"].forEach(function(t){
@@ -1932,6 +2178,56 @@ function init(){
       var j=JUMPS[Number(b.getAttribute("data-jump"))];
       if(map) map.setView([j.lat,j.lng],j.zoom);
     });
+  });
+  $("search-form").addEventListener("submit",function(e){
+    e.preventDefault();
+    clearTimeout(searchTimer);
+    var q=$("search-input").value.trim();
+    if(!q){ notice("Type a place name first — like Escatawpa Hollow."); return; }
+    if(q===searchQueryDone && searchList.length) selectSearchResult(searchList[0]);
+    else runSearch(q,true);
+  });
+  $("search-input").addEventListener("input",function(){
+    var q=$("search-input").value;
+    $("search-clear").classList.toggle("hidden",!q);
+    clearTimeout(searchTimer);
+    if(!q.trim()){ hideSearchResults(); return; }
+    /* Saved places answer instantly; the online lookup waits for a pause. */
+    var local=localSearchResults(q.trim());
+    if(local.length) renderSearchResults(local,null,"Searching for more places…");
+    searchTimer=setTimeout(function(){ runSearch(q,false); },650);
+  });
+  $("search-input").addEventListener("focus",function(){
+    var q=$("search-input").value.trim();
+    if(q && !searchResult) runSearch(q,false);
+  });
+  $("search-clear").addEventListener("click",function(){
+    clearSearch(); $("search-input").focus();
+  });
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape") hideSearchResults();
+  });
+  $("search-dismiss").addEventListener("click",clearSearch);
+  $("search-route").addEventListener("click",function(){
+    if(!searchResult) return;
+    var r=searchResult;
+    setMode("route"); closeSheets();
+    setRoute([{lat:r.lat,lng:r.lng}]);
+    loadedRouteId=null; attachedPlaceIds=[]; routeTrack=null; drawTrack();
+    $("route-name").value="";
+    clearSearch();
+    notice("Route started at "+r.name+". Tap the chart to add your next waypoint — Undo in the Route sheet brings back the old route.");
+  });
+  $("search-save").addEventListener("click",function(){
+    if(!searchResult) return;
+    var r=searchResult;
+    placeDraft={lat:r.lat,lng:r.lng}; editingPlaceId=null;
+    placeKind=guessPlaceKind(r);
+    $("place-name").value=r.name;
+    $("place-notes").value=r.area||"";
+    clearSearch();
+    showPlaceForm(); drawOverlay();
+    notice("Name it, pick the type, and tap Save place — it'll be in your library and sync.");
   });
   $("thumb-gps").addEventListener("click",function(){
     if(gpsOn && gps && map){
