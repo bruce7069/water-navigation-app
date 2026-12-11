@@ -533,27 +533,48 @@ var station="8735180", rating=null;
 
 /* ================= map ================= */
 var map=null, baseLayer=null, seamarkLayer=null, overlay=null;
+function bringBaseToBack(){
+  if(!baseLayer) return;
+  if(baseLayer.eachLayer){
+    // LayerGroup (ocean base + labels): labels back first, then the base
+    // under them, so both sit below the seamarks and route pins.
+    var layers=[];
+    baseLayer.eachLayer(function(l){ layers.push(l); });
+    layers.reverse().forEach(function(l){ if(l.bringToBack) l.bringToBack(); });
+  }else if(baseLayer.bringToBack){
+    baseLayer.bringToBack();
+  }
+}
 function makeBaseLayer(){
-  // CARTO basemaps permit app use with attribution; the volunteer-run
-  // OpenStreetMap tile servers block apps, so never load tiles from them.
-  var layer = base==="chart"
-    ? L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",{
-        maxZoom:19, subdomains:"abcd",
-        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'})
-    : L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{
-        maxZoom:19, attribution:"Imagery &copy; Esri, Maxar, Earthstar Geographics"});
-  // If chart tiles fail en masse, fall back to Esri's street map so the
+  // Esri's ocean basemap needs no API key. (The previous CARTO basemap
+  // started serving "API KEY REQUIRED" watermark tiles, and the
+  // volunteer-run OpenStreetMap tile servers block apps — use neither.)
+  var layer, watchLayer;
+  if(base==="chart"){
+    var oceanBase=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}",{
+      maxZoom:19, maxNativeZoom:16, zIndex:1,
+      attribution:"Esri, GEBCO, NOAA, National Geographic, Garmin, HERE, Geonames, and other contributors"});
+    var oceanRef=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}",{
+      maxZoom:19, maxNativeZoom:16, zIndex:2});
+    layer=L.layerGroup([oceanBase,oceanRef]);
+    watchLayer=oceanBase;
+  }else{
+    layer=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{
+      maxZoom:19, zIndex:1, attribution:"Imagery &copy; Esri, Maxar, Earthstar Geographics"});
+    watchLayer=layer;
+  }
+  // If base tiles fail en masse, fall back to Esri's street map so the
   // chart never sits blank.
   var errors=0, fellBack=false;
-  layer.on("tileerror",function(){
+  watchLayer.on("tileerror",function(){
     errors++;
     if(errors>=6 && !fellBack && baseLayer===layer){
       fellBack=true;
       map.removeLayer(layer);
       baseLayer=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{
-        maxZoom:19,
+        maxZoom:19, zIndex:1,
         attribution:"Tiles &copy; Esri — Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom"});
-      baseLayer.addTo(map); baseLayer.bringToBack();
+      baseLayer.addTo(map); bringBaseToBack();
       notice("Chart tiles weren't loading, so the map switched to a backup street map. Buoys and your route still work.");
     }
   });
@@ -561,7 +582,7 @@ function makeBaseLayer(){
 }
 function makeSeamarkLayer(){
   var layer=L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",{
-    maxZoom:18,
+    maxZoom:18, zIndex:3,
     attribution:'Seamarks &copy; <a href="https://www.openseamap.org" target="_blank" rel="noopener">OpenSeaMap</a>'});
   var errors=0;
   layer.on("tileerror",function(){
@@ -1057,7 +1078,7 @@ var CRITERIA=["Price","Chart quality","Inland / river coverage","Route planning 
 var APPS=[
  {name:"Ours (this app)",tag:"Free, built for Bruce's waters",ours:true,rows:{
   "Price":"Free. No subscription, nothing expires.",
-  "Chart quality":"Street/satellite base + OpenSeaMap buoys & seamarks. No depth contours — the big gap vs. paid charts.",
+  "Chart quality":"Esri ocean chart base (or satellite) + OpenSeaMap buoys & seamarks. No depth contours — the big gap vs. paid charts.",
   "Inland / river coverage":"Works the same on Mobile/Tensaw/Alabama River and lakes; distance markers every mile. No river depth/shoal data.",
   "Route planning & auto-routing":"Tap-to-plot waypoints, leg distance + true bearing, ETA. Manual only — no auto-routing around shoals.",
   "On-water navigation":"GPS position, follow mode, speed/heading readout. No track recording, anchor alarm, or AIS.",
@@ -1217,7 +1238,7 @@ function init(){
   });
   $("btn-base").addEventListener("click",function(){
     base = base==="chart" ? "satellite" : "chart";
-    if(map&&baseLayer){ map.removeLayer(baseLayer); baseLayer=makeBaseLayer(); baseLayer.addTo(map); baseLayer.bringToBack(); }
+    if(map&&baseLayer){ map.removeLayer(baseLayer); baseLayer=makeBaseLayer(); baseLayer.addTo(map); bringBaseToBack(); }
     syncControls();
   });
   $("btn-seamarks").addEventListener("click",function(){
