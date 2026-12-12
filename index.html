@@ -2046,9 +2046,10 @@ function stopSim(){
    Island" and "Bayou La Battery" still land on the right place — then
    OpenStreetMap Nominatim for everything else, biased to the coast.
    Category searches ("boat launch", "bridge over Chickasaw Creek",
-   "campground near Saraland", "marina", "fishing pier") query
-   Overpass for real mapped features around the chart center (or the
-   named place), with a Nominatim supplement while Overpass thinks.
+   "campground near Saraland", "marina", "fishing pier") race
+   Nominatim phrase search, Photon, and Overpass in parallel around
+   the chart center (or the named place) and merge as they land —
+   Overpass alone timed out in live testing, so it never blocks.
    Saved places match instantly on-device and sit on top. */
 var GAZETTEER=[
  {name:"Escatawpa Hollow Park & Campground",area:"Mobile County, Alabama",lat:30.8603,lng:-88.4164,zoom:14,
@@ -2252,7 +2253,7 @@ function renderSearchResults(local,remote,msg){
   html+=group(remote&&remote.length&&remote[0].source==="feature"?"Found near here":"Places",remote||[]);
   if(msg) html+='<p class="search-msg">'+esc(msg)+"</p>";
   if(remote && remote.length)
-    html+='<p class="search-attr">Place data © OpenStreetMap contributors</p>';
+    html+='<p class="search-attr">Place data © OpenStreetMap contributors · Photon</p>';
   el.innerHTML=html;
   el.classList.toggle("hidden",!html);
   Array.prototype.forEach.call(el.querySelectorAll("[data-search-idx]"),function(b){
@@ -2271,18 +2272,37 @@ function searchResultHtml(r,idx){
 }
 function hideSearchResults(){ $("search-results").classList.add("hidden"); }
 
-/* ---- category search: launches, bridges, campgrounds, marinas, piers ---- */
+/* ---- category search: launches, bridges, campgrounds, marinas, piers ----
+   Three sources race in parallel and merge as they land, so no single
+   slow server can sink the search (Overpass timed out in live testing):
+   Nominatim phrase + bounded-term search (fast; "boat ramp" is the
+   phrase it understands — "boat launch near …" returns nothing),
+   Photon (typo-tolerant; bbox + osm_tag, or a phrase for launches),
+   and Overpass for the detailed mapped features (every creek-crossing
+   bridge segment), merged in late if it answers at all. The list shows
+   as soon as any source answers; the couldn't-reach message only
+   appears if every source fails. */
 var CATEGORIES=[
  {key:"launch",label:"Boat launch",plural:"boat launches",
-  re:/\b(boat\s+)?(launch|launches|ramp|ramps)\b/,nom:"boat launch"},
+  re:/\b(boat\s+)?(launch|launches|ramp|ramps)\b/,
+  nom:"boat ramp",phrase:"boat ramp",photonPhrase:"boat launch",
+  photonTag:"leisure:slipway",photonQ:"launch"},
  {key:"bridge",label:"Bridge / creek crossing",plural:"bridges & creek crossings",
-  re:/\b(bridges?|creek\s+crossings?|crossings?)\b/,nom:"bridge"},
+  re:/\b(bridges?|creek\s+crossings?|crossings?)\b/,
+  nom:"bridge",phrase:"bridge",photonPhrase:"bridge",
+  photonTag:"man_made:bridge",photonQ:"bridge"},
  {key:"camp",label:"Campground",plural:"campgrounds",
-  re:/\b(campgrounds?|camp\s?sites?|camping)\b/,nom:"campground"},
+  re:/\b(campgrounds?|camp\s?sites?|camping)\b/,
+  nom:"camp site",phrase:"campground",photonPhrase:"campground",
+  photonTag:"tourism:camp_site",photonQ:"campground"},
  {key:"marina",label:"Marina",plural:"marinas",
-  re:/\bmarinas?\b/,nom:"marina"},
+  re:/\bmarinas?\b/,
+  nom:"marina",phrase:"marina",photonPhrase:"marina",
+  photonTag:"leisure:marina",photonQ:"marina"},
  {key:"pier",label:"Fishing pier",plural:"fishing piers",
-  re:/\b(fishing\s+)?piers?\b/,nom:"fishing pier"}
+  re:/\b(fishing\s+)?piers?\b/,
+  nom:"fishing pier",phrase:"fishing pier",photonPhrase:"fishing pier",
+  photonTag:"man_made:pier",photonQ:"pier"}
 ];
 function parseCategory(q){
   var t=normText(q);
@@ -2298,7 +2318,7 @@ function parseCategory(q){
   return null;
 }
 function overpassQuery(cat,center){
-  var around="(around:25000,"+center.lat.toFixed(5)+","+center.lng.toFixed(5)+")";
+  var around="(around:15000,"+center.lat.toFixed(5)+","+center.lng.toFixed(5)+")";
   var body="";
   if(cat.key==="launch")
     body='(node["leisure"="slipway"]'+around+';way["leisure"="slipway"]'+around+';);out center 60;';
@@ -2313,7 +2333,7 @@ function overpassQuery(cat,center){
          ';relation["leisure"="marina"]'+around+';);out center 60;';
   else if(cat.key==="pier")
     body='(node["man_made"="pier"]'+around+';way["man_made"="pier"]'+around+';);out center 60;';
-  return "[out:json][timeout:20];"+body;
+  return "[out:json][timeout:15];"+body;
 }
 function featureName(cat,tags){
   if(tags.name) return tags.name;
@@ -2349,7 +2369,13 @@ function overpassResults(cat,center,centerName,elements){
 /* Sort nearest-first, drop duplicate segments of the same bridge /
    launch, cap at 25 so the list stays thumb-friendly. */
 function tidyFeatures(cat,center,list){
-  list.sort(function(a,b){ return distNm(center,a)-distNm(center,b); });
+  /* Named features win a duplicate spot over unnamed ones ("Liz's
+     Launch" over the bare slipway node beside it), then the final
+     list goes back to nearest-first. */
+  list.sort(function(a,b){
+    var n=(b.named?1:0)-(a.named?1:0);
+    return n||distNm(center,a)-distNm(center,b);
+  });
   var out=[];
   list.forEach(function(r){
     var dup=out.some(function(o){
@@ -2362,11 +2388,21 @@ function tidyFeatures(cat,center,list){
     });
     if(!dup) out.push(r);
   });
+  out.sort(function(a,b){ return distNm(center,a)-distNm(center,b); });
   return out.slice(0,25);
 }
+/* Nominatim's usage policy is one request a second; space ours out
+   instead of firing the phrase and bounded queries back to back. */
+var lastNominatimAt=0;
 function nominatimFetch(url,signal){
-  return fetch(url,signal?{signal:signal}:undefined)
-    .then(function(res){ if(!res.ok) throw new Error("search "+res.status); return res.json(); });
+  var now=Date.now();
+  var wait=Math.max(0,lastNominatimAt+1050-now);
+  lastNominatimAt=now+wait;
+  var go=function(){
+    return fetch(url,signal?{signal:signal}:undefined)
+      .then(function(res){ if(!res.ok) throw new Error("search "+res.status); return res.json(); });
+  };
+  return wait?new Promise(function(res){ setTimeout(res,wait); }).then(go):go();
 }
 function nominatimRows(rows,q){
   var home={lat:30.69,lng:-88.04};
@@ -2375,36 +2411,100 @@ function nominatimRows(rows,q){
     return { name:row.name||parts[0]||q,
              area:parts.slice(row.name&&parts[0]===row.name?1:0).join(", "),
              lat:parseFloat(row.lat), lng:parseFloat(row.lon),
-             bbox:row.boundingbox||null, source:"osm",
-             cls:row.class||"", type:row.type||"" };
+             bbox:row.boundingbox||null, source:"osm", named:!!row.name,
+             cls:row.category||row.class||"", type:row.type||"" };
   }).filter(function(r){
     /* A same-named place three states away is a mishearing, not a match. */
     return isFinite(r.lat)&&isFinite(r.lng)&&distNm(home,r)<280;
   });
 }
-function categoryNominatim(cat,center,centerName){
-  var vb=[center.lng-0.35,center.lat+0.28,center.lng+0.35,center.lat-0.28].join(",");
-  var url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=12&countrycodes=us"+
-    "&viewbox="+vb+"&bounded=1&accept-language=en&q="+encodeURIComponent(cat.nom);
-  return nominatimFetch(url).then(function(rows){
-    var list=nominatimRows(rows,cat.nom).filter(function(r){
-      var n=normText(r.name);
-      if(cat.key==="launch") return r.type==="slipway"||/\b(launch|ramp)\b/.test(n);
-      if(cat.key==="bridge") return r.type==="bridge"||/\bbridge\b/.test(n);
-      if(cat.key==="camp") return r.cls==="tourism";
-      if(cat.key==="marina") return /\bmarina\b/.test(n)||r.type==="marina";
-      if(cat.key==="pier") return r.type==="pier"||/\bpier\b/.test(n);
-      return true;
-    }).map(function(r){
-      r.source="feature"; r.kind=cat.key; r.named=true; r.zoom=14; r.bbox=null;
-      if(centerName) r.area=cat.label+" · near "+centerName;
-      return r;
-    });
-    return tidyFeatures(cat,center,list);
-  }).catch(function(){ return []; });
+function categoryFeature(cat,centerName,r){
+  r.source="feature"; r.kind=cat.key; r.zoom=14; r.bbox=null;
+  if(!r.named) r.name=cat.label;
+  var bits=[r.named?cat.label:cat.label+" (unnamed on the map)"];
+  if(centerName) bits.push("near "+centerName);
+  r.area=bits.join(" · ");
+  return r;
 }
-/* Overpass can be slow; race the main server against a mirror and
-   take whichever answers first, with a hard timeout either way. */
+function categoryMatches(cat,r){
+  var n=normText(r.name);
+  if(cat.key==="launch") return r.type==="slipway"||/\b(launch|ramp)\b/.test(n);
+  if(cat.key==="bridge") return r.type==="bridge"||/\bbridge\b/.test(n);
+  if(cat.key==="camp") return r.type==="camp_site"||r.cls==="tourism"&&/\b(camp|rv)\b/.test(n);
+  if(cat.key==="marina") return r.type==="marina"||/\bmarina\b/.test(n);
+  if(cat.key==="pier") return r.type==="pier"||/\bpier\b/.test(n);
+  return true;
+}
+/* Nominatim, two ways, both bounded to a viewbox around the center:
+   the special term it understands ("boat ramp", "camp site") and the
+   plain phrase ("boat ramp near Mobile, Alabama"). Whichever answers
+   first is handed to onList right away; the other merges in after.
+   Resolves {ok} — ok means at least one query got through, even if
+   it found nothing. */
+function categoryNominatim(cat,center,centerName,phraseArea,onList){
+  var vb=[center.lng-0.35,center.lat+0.28,center.lng+0.35,center.lat-0.28].join(",");
+  var queries=[cat.nom];
+  if(phraseArea) queries.push(cat.phrase+" near "+phraseArea);
+  var anyOk=false;
+  var jobs=queries.map(function(q){
+    var url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=25&countrycodes=us"+
+      "&viewbox="+vb+"&bounded=1&accept-language=en&q="+encodeURIComponent(q);
+    return nominatimFetch(url).then(function(rows){
+      anyOk=true;
+      var list=nominatimRows(rows,q)
+        .filter(function(r){ return categoryMatches(cat,r)&&distNm(center,r)<50; })
+        .map(function(r){ return categoryFeature(cat,centerName,r); });
+      if(onList) onList(tidyFeatures(cat,center,list));
+    }).catch(function(){});
+  });
+  return Promise.all(jobs).then(function(){ return {ok:anyOk}; });
+}
+/* Photon: typo-tolerant and quick. For most kinds a bbox + osm_tag
+   query is cleanest; launches answer best to the phrase
+   "boat launch near Mobile" (it knows Saraland Boat Launch by name). */
+function photonFetch(params){
+  var url="https://photon.komoot.io/api/?"+params;
+  return fetch(url).then(function(res){
+    if(!res.ok) throw new Error("photon "+res.status);
+    return res.json();
+  }).then(function(data){ return data.features||[]; });
+}
+function photonRow(f){
+  var p=f.properties||{}, c=(f.geometry&&f.geometry.coordinates)||[];
+  var area=[p.city,p.county,p.state].filter(Boolean).join(", ");
+  var bbox=null;
+  if(p.extent&&p.extent.length===4)
+    bbox=[p.extent[3],p.extent[1],p.extent[0],p.extent[2]];
+  return { name:p.name||"", area:area, lat:c[1], lng:c[0], bbox:bbox,
+           source:"photon", named:!!p.name,
+           cls:p.osm_key||"", type:p.osm_value||"" };
+}
+function categoryPhoton(cat,center,centerName,phraseArea,onList){
+  var params;
+  if(cat.key==="launch"&&phraseArea){
+    params="limit=25&lat="+center.lat.toFixed(5)+"&lon="+center.lng.toFixed(5)+
+      "&q="+encodeURIComponent(cat.photonPhrase+" near "+phraseArea);
+  }else{
+    var bbox=[center.lng-0.35,center.lat-0.28,center.lng+0.35,center.lat+0.28].join(",");
+    params="limit=25&lat="+center.lat.toFixed(5)+"&lon="+center.lng.toFixed(5)+
+      "&bbox="+bbox+"&osm_tag="+encodeURIComponent(cat.photonTag)+
+      "&q="+encodeURIComponent(cat.photonQ);
+  }
+  return photonFetch(params).then(function(features){
+    var list=features.map(photonRow)
+      .filter(function(r){
+        return isFinite(r.lat)&&isFinite(r.lng)&&distNm(center,r)<50&&
+               categoryMatches(cat,r);
+      })
+      .map(function(r){ return categoryFeature(cat,centerName,r); });
+    if(onList) onList(tidyFeatures(cat,center,list));
+    return {ok:true};
+  }).catch(function(){ return {ok:false}; });
+}
+/* Overpass can be slow or down; race the main server against a mirror
+   and take whichever answers first. It never blocks the list — the
+   faster sources show first and this merges in late if it lands.
+   An error page or a ban notice counts as a failure, not "no results". */
 function overpassFetch(cat,center){
   var query=overpassQuery(cat,center);
   var hosts=["https://overpass-api.de/api/interpreter",
@@ -2415,7 +2515,7 @@ function overpassFetch(cat,center){
       if(settled) return; settled=true;
       controllers.forEach(function(c){ try{c.abort();}catch(e){} });
       reject(new Error("overpass timeout"));
-    },26000);
+    },15000);
     hosts.forEach(function(host){
       var ctrl=("AbortController" in window)?new AbortController():null;
       if(ctrl) controllers.push(ctrl);
@@ -2425,6 +2525,8 @@ function overpassFetch(cat,center){
                   signal:ctrl?ctrl.signal:undefined})
       .then(function(res){ if(!res.ok) throw new Error("overpass "+res.status); return res.json(); })
       .then(function(data){
+        if(data&&(data.error||(data.remark&&/error/i.test(data.remark))))
+          throw new Error("overpass error");
         if(settled) return; settled=true; clearTimeout(timer);
         controllers.forEach(function(c){ try{c.abort();}catch(e){} });
         resolve(data.elements||[]);
@@ -2439,33 +2541,67 @@ function overpassFetch(cat,center){
   });
 }
 var categoryCache={};
+/* The town name phrase searches hang off ("boat ramp near Mobile,
+   Alabama"): the nearest known town to the center, rivers and bays
+   pushed down the list so a town wins. */
+function nearestAreaName(center){
+  /* Bigger towns make better phrase anchors ("boat launch near
+     Mobile" finds Saraland Boat Launch; "near Theodore" finds
+     almost nothing), so small places carry a distance penalty. */
+  var major={"Mobile":1,"Dauphin Island":1,"Gulf Shores":1,"Orange Beach":1,
+    "Fairhope":1,"Daphne":1,"Spanish Fort":1,"Saraland":1,"Bayou La Batre":1,
+    "Pensacola":1,"Biloxi":1,"Gulfport":1,"Pascagoula":1,"Foley":1,
+    "Bay Minette":1,"Atmore":1,"Ocean Springs":1};
+  var best=null,bestScore=1e9;
+  GAZETTEER.forEach(function(g){
+    var score=distNm(center,g);
+    if(/\b(river|creek|bay|lake|delta|lagoon)\b/i.test(g.name)) score+=25;
+    if(!major[g.name]) score+=8;
+    if(score<bestScore){ bestScore=score; best=g; }
+  });
+  if(!best) return "Mobile, Alabama";
+  var state=/Mississippi/.test(best.area)?"Mississippi":
+            /Florida/.test(best.area)?"Florida":"Alabama";
+  return best.name+", "+state;
+}
+function withPhraseArea(center){
+  if(center.name&&center.name!=="you"&&center.name!=="the chart center"){
+    var state=/Mississippi/.test(center.area||"")?"Mississippi":
+              /Florida/.test(center.area||"")?"Florida":"Alabama";
+    center.phraseArea=center.name+", "+state;
+  }else{
+    center.phraseArea=nearestAreaName(center);
+  }
+  return center;
+}
 function resolveCategoryCenter(placeText){
   if(!placeText){
-    if(gps) return Promise.resolve({lat:gps.lat,lng:gps.lng,name:"you"});
+    if(gps) return Promise.resolve(withPhraseArea({lat:gps.lat,lng:gps.lng,name:"you"}));
     var c=map?map.getCenter():{lat:30.69,lng:-88.04};
-    return Promise.resolve({lat:c.lat,lng:c.lng,name:"the chart center"});
+    return Promise.resolve(withPhraseArea({lat:c.lat,lng:c.lng,name:"the chart center"}));
   }
   var gaz=gazetteerResults(placeText);
   if(gaz.length && gaz[0].score>=0.72)
-    return Promise.resolve({lat:gaz[0].lat,lng:gaz[0].lng,name:gaz[0].name});
+    return Promise.resolve(withPhraseArea({lat:gaz[0].lat,lng:gaz[0].lng,name:gaz[0].name,area:gaz[0].area}));
   var url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&countrycodes=us"+
     "&viewbox=-89.2,31.4,-86.8,29.8&accept-language=en&q="+
     encodeURIComponent(placeText+", Alabama");
   return nominatimFetch(url).then(function(rows){
     var list=nominatimRows(rows,placeText);
-    if(list.length) return {lat:list[0].lat,lng:list[0].lng,name:list[0].name};
+    if(list.length) return withPhraseArea({lat:list[0].lat,lng:list[0].lng,name:list[0].name,area:list[0].area});
     var c=map?map.getCenter():{lat:30.69,lng:-88.04};
-    return {lat:c.lat,lng:c.lng,name:"the chart center",unresolved:placeText};
+    return withPhraseArea({lat:c.lat,lng:c.lng,name:"the chart center",unresolved:placeText});
   }).catch(function(){
     var c=map?map.getCenter():{lat:30.69,lng:-88.04};
-    return {lat:c.lat,lng:c.lng,name:"the chart center",unresolved:placeText};
+    return withPhraseArea({lat:c.lat,lng:c.lng,name:"the chart center",unresolved:placeText});
   });
 }
 function runCategorySearch(parsed,q){
   var cat=parsed.cat;
   var seq=++searchSeq;
   if(searchAbort) try{ searchAbort.abort(); }catch(e){}
-  renderSearchResults([],null,"Searching for "+cat.plural+"… this can take a few seconds.");
+  $("search-card").classList.add("hidden");
+  renderSearchResults([],null,"Searching for "+cat.plural+"…");
   return resolveCategoryCenter(parsed.placeText).then(function(center){
     if(seq!==searchSeq) return false;
     var cacheKey=cat.key+"@"+center.lat.toFixed(2)+","+center.lng.toFixed(2);
@@ -2473,50 +2609,62 @@ function runCategorySearch(parsed,q){
       var cached=categoryCache[cacheKey];
       searchQueryDone=q;
       renderSearchResults([],cached,
-        cached.length?"":"No "+cat.plural+" found near "+center.name+". Pan the chart and search again.");
+        cached.length?"Tap one to fly there — nearest first.":
+        "No "+cat.plural+" found near "+center.name+". Pan the chart and search again.");
+      if(cached.length===1) selectSearchResult(cached[0]);
       return cached.length>0;
     }
-    renderSearchResults([],null,"Searching for "+cat.plural+" near "+center.name+"… this can take a few seconds.");
-    var quick=[];
-    var quickDone=categoryNominatim(cat,center,center.name).then(function(list){
-      if(seq!==searchSeq) return;
-      quick=list;
-      if(list.length)
-        renderSearchResults([],list,"Still searching the detailed map for more "+cat.plural+"…");
-    });
-    return overpassFetch(cat,center).then(function(elements){
-      if(seq!==searchSeq) return false;
-      var list=overpassResults(cat,center,center.name,elements);
-      /* Merge in anything the quick search found that Overpass missed. */
-      quick.forEach(function(r){
-        if(!list.some(function(o){ return distNm(o,r)<0.08; })) list.push(r);
-      });
-      list=tidyFeatures(cat,center,list);
-      categoryCache[cacheKey]=list;
+    renderSearchResults([],null,"Searching for "+cat.plural+" near "+center.name+"…");
+    var merged=[], anyOk=false, pending=3, settled=false;
+    var resolveEarly;
+    var early=new Promise(function(res){ resolveEarly=res; });
+    function picked(){
+      return !$("search-card").classList.contains("hidden")&&!!searchResult;
+    }
+    function render(note){
+      if(seq!==searchSeq||picked()) return;
+      renderSearchResults([],merged,note);
+    }
+    function onList(list){
+      if(seq!==searchSeq||!list.length) return;
+      merged=tidyFeatures(cat,center,merged.concat(list));
+      render("Tap one to fly there — nearest first."+
+             (pending>1?" Still checking more sources…":""));
+      if(!settled){ settled=true; resolveEarly(true); }
+    }
+    function sourceDone(ok){
+      if(ok) anyOk=true;
+      pending--;
+      if(pending>0||seq!==searchSeq) return;
       searchQueryDone=q;
+      if(anyOk) categoryCache[cacheKey]=merged;
       var note=center.unresolved
         ? "Couldn't pin down “"+center.unresolved+"”, so I searched around the chart center. "
         : "";
-      renderSearchResults([],list,
-        list.length?note+"Tap one to fly there — nearest first.":
-        note+"No "+cat.plural+" mapped near "+center.name+". Pan the chart closer and search again, or try a place name.");
-      if(list.length===1) selectSearchResult(list[0]);
-      return list.length>0;
-    }).catch(function(){
-      if(seq!==searchSeq) return false;
-      return quickDone.then(function(){
-        if(seq!==searchSeq) return false;
-        searchQueryDone=q;
-        if(quick.length){
-          renderSearchResults([],quick,
-            "The detailed map search timed out — showing the "+cat.plural+" I could find near "+center.name+". Tap one to fly there.");
-          return true;
-        }
-        renderSearchResults([],null,
-          "Couldn't reach the map search for "+cat.plural+" — check your signal and tap Search to try again.");
-        return false;
-      });
-    });
+      if(merged.length){
+        render(note+"Tap one to fly there — nearest first.");
+        if(merged.length===1&&!picked()) selectSearchResult(merged[0]);
+      }else if(anyOk){
+        render(note+"No "+cat.plural+" mapped near "+center.name+
+               ". Pan the chart closer and search again, or try a place name.");
+      }else{
+        render("Couldn't reach the map search for "+cat.plural+
+               " — check your signal and tap Search to try again.");
+      }
+      if(!settled){ settled=true; resolveEarly(merged.length>0); }
+    }
+    categoryNominatim(cat,center,center.name,center.phraseArea,onList)
+      .then(function(r){ sourceDone(r.ok); });
+    categoryPhoton(cat,center,center.name,center.phraseArea,onList)
+      .then(function(r){ sourceDone(r.ok); });
+    overpassFetch(cat,center).then(function(elements){
+      onList(overpassResults(cat,center,center.name,elements));
+      sourceDone(true);
+    }).catch(function(){ sourceDone(false); });
+    /* Answer as soon as the first source finds something (voice search
+       tries its next guess only on a real miss); late sources keep
+       merging into the open list. */
+    return early;
   });
 }
 
@@ -2571,41 +2719,98 @@ function runSearch(qRaw,flyFirst,opts){
     }
     return Promise.resolve(local.length>0||cachedRemote.length>0);
   }
+  $("search-card").classList.add("hidden");
   renderSearchResults(local,null,"Searching for “"+q+"”…");
   var seq=++searchSeq;
   if(searchAbort) try{ searchAbort.abort(); }catch(e){}
   searchAbort=("AbortController" in window)?new AbortController():null;
+  /* Nominatim and Photon race; Photon forgives a mangled spelling
+     ("Escataba Hollow") that Nominatim may miss. First answer shows,
+     the other merges in — a failure only counts if both fail. */
+  var merged=[], anyOk=false, pending=2, flown=false, settled=false;
+  var resolveEarly;
+  var early=new Promise(function(res){ resolveEarly=res; });
+  function picked(){
+    return !$("search-card").classList.contains("hidden")&&!!searchResult;
+  }
+  function finishEarly(v){ if(!settled){ settled=true; resolveEarly(v); } }
+  function onRemote(list){
+    if(seq!==searchSeq) return;
+    list.forEach(function(r){
+      var dup=local.concat(merged).some(function(o){
+        return distNm(o,r)<0.05||
+          (distNm(o,r)<0.5&&normText(o.name)===normText(r.name));
+      });
+      if(!dup) merged.push(r);
+    });
+    merged.sort(function(a,b){ return nameScore(q,b.name)-nameScore(q,a.name); });
+    if(flown||picked()) return;
+    var confident=merged[0]&&nameScore(q,merged[0].name)>=0.75;
+    if(flyFirst&&!ambiguous&&(strong.length||confident)){
+      flown=true; searchQueryDone=q;
+      selectSearchResult(strong.length?strong[0]:merged[0]);
+      finishEarly(true);
+      return;
+    }
+    renderSearchResults(local,merged,
+      ambiguous?"A few places go by that name — tap the one you mean.":
+      pending>0?"Searching for more places…":
+      merged.length||local.length?(flyFirst?"Tap the place you mean.":""):
+      "No match for “"+q+"”. Try adding the town or state — like “Escatawpa Hollow, Alabama” — or check the spelling.");
+    if(local.length||merged.length) finishEarly(true);
+  }
+  function sourceDone(ok){
+    if(ok) anyOk=true;
+    if(pending>0||seq!==searchSeq) return;
+    if(anyOk){ searchCache[q]=merged; searchQueryDone=q; }
+    if(!flown&&!picked()){
+      if(flyFirst&&!ambiguous&&merged.length===1){
+        flown=true; selectSearchResult(merged[0]);
+      }else if(!anyOk){
+        renderSearchResults(local,null,
+          "Couldn't reach place search — check your signal and try again."+
+          (local.length?" The local matches above still work.":""));
+      }else{
+        renderSearchResults(local,merged,
+          merged.length||local.length?
+            (ambiguous?"A few places go by that name — tap the one you mean.":
+             flyFirst?"Tap the place you mean.":""):
+            "No match for “"+q+"”. Try adding the town or state — like “Escatawpa Hollow, Alabama” — or check the spelling.");
+      }
+    }
+    finishEarly(local.length>0||merged.length>0);
+  }
   var url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&countrycodes=us"+
     "&viewbox=-89.2,31.4,-86.8,29.8&accept-language=en&q="+encodeURIComponent(q);
-  return nominatimFetch(url,searchAbort?searchAbort.signal:undefined)
+  nominatimFetch(url,searchAbort?searchAbort.signal:undefined)
   .then(function(rows){
-    if(seq!==searchSeq) return false;
-    var remote=nominatimRows(rows,q);
-    /* Drop online duplicates of a place we already listed. */
-    remote=remote.filter(function(r){
-      return !local.some(function(l){ return distNm(l,r)<0.05; });
-    });
-    searchCache[q]=remote; searchQueryDone=q;
-    var confidentRemote=remote.length===1 ||
-      (remote[0]&&nameScore(q,remote[0].name)>=0.75);
-    if(flyFirst && !ambiguous && (strong.length||confidentRemote)){
-      selectSearchResult(strong.length?strong[0]:remote[0]);
-    }else{
-      renderSearchResults(local,remote,
-        remote.length||local.length?
-          (ambiguous?"A few places go by that name — tap the one you mean.":
-           flyFirst?"Tap the place you mean.":""):
-          "No match for “"+q+"”. Try adding the town or state — like “Escatawpa Hollow, Alabama” — or check the spelling.");
-    }
-    return local.length>0||remote.length>0;
+    if(seq!==searchSeq){ pending--; return; }
+    pending--; anyOk=true;
+    onRemote(nominatimRows(rows,q));
+    sourceDone(true);
   }).catch(function(err){
-    if(seq!==searchSeq || (err&&err.name==="AbortError")) return false;
-    renderSearchResults(local,null,
-      "Couldn't reach place search — check your signal and try again."+
-      (local.length?" The local matches above still work.":""));
-    return local.length>0;
+    if(seq!==searchSeq||(err&&err.name==="AbortError")){ pending--; return; }
+    pending--; sourceDone(false);
   });
+  var c=map?map.getCenter():{lat:30.69,lng:-88.04};
+  photonFetch("limit=8&lat="+c.lat.toFixed(5)+"&lon="+c.lng.toFixed(5)+
+              "&q="+encodeURIComponent(q))
+  .then(function(features){
+    if(seq!==searchSeq){ pending--; return; }
+    pending--; anyOk=true;
+    var home={lat:30.69,lng:-88.04};
+    onRemote(features.map(photonRow).filter(function(r){
+      return r.name&&isFinite(r.lat)&&isFinite(r.lng)&&
+             distNm(home,r)<280&&nameScore(q,r.name)>=0.42;
+    }));
+    sourceDone(true);
+  }).catch(function(){
+    if(seq!==searchSeq){ pending--; return; }
+    pending--; sourceDone(false);
+  });
+  return early;
 }
+
 function selectSearchResult(r){
   searchResult=r;
   hideSearchResults();
