@@ -256,10 +256,28 @@
   .searchbar input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);
     font-size:1.12rem;font-weight:600;padding:14px 6px;min-height:58px;outline:none}
   .searchbar input::placeholder{color:var(--dim);font-weight:500}
-  .search-clear{flex:0 0 auto;min-width:48px;font-size:1.2rem;font-weight:800;color:var(--dim)}
+  .search-clear{flex:0 0 auto;min-width:44px;font-size:1.2rem;font-weight:800;color:var(--dim)}
+  .search-mic{flex:0 0 auto;min-width:60px;min-height:58px;background:var(--panel);color:var(--signal);
+    display:flex;align-items:center;justify-content:center}
+  .search-mic svg{width:30px;height:30px}
+  .search-mic:active{background:var(--panel-2)}
+  .search-mic.unsupported{opacity:.45}
+  .searchbar.listening{border-color:#b3381e}
+  .searchbar.listening .search-mic{background:#b3381e;color:#fff;animation:micpulse 1.2s ease-in-out infinite}
+  @keyframes micpulse{0%,100%{box-shadow:inset 0 0 0 0 rgba(255,255,255,.0)}
+    50%{box-shadow:inset 0 0 0 5px rgba(255,255,255,.45)}}
+  @media (prefers-reduced-motion: reduce){.searchbar.listening .search-mic{animation:none}}
+  .voice-banner{margin-top:6px;background:#b3381e;color:#fff;font-weight:800;font-size:1.05rem;
+    border-radius:14px;padding:12px 16px;box-shadow:0 6px 24px rgba(6,40,61,.4);
+    display:flex;align-items:center;gap:10px}
+  .voice-banner .vdot{flex:0 0 auto;width:14px;height:14px;border-radius:50%;background:#fff;
+    animation:micpulse 1.2s ease-in-out infinite}
+  @media (prefers-reduced-motion: reduce){.voice-banner .vdot{animation:none}}
   .search-go{flex:0 0 auto;background:var(--signal);color:#06283d;font-weight:800;
-    font-size:1.05rem;padding:0 20px;min-height:58px}
+    font-size:1.05rem;padding:0 16px;min-height:58px}
   body.night .search-go{color:#1c0505}
+  body.night .search-mic{color:var(--signal)}
+  body.night .searchbar.listening .search-mic{background:#b3381e;color:#fff}
   .search-results{margin-top:6px;background:var(--surface);border-radius:16px;
     box-shadow:0 6px 24px rgba(6,40,61,.4);overflow:hidden;max-height:52dvh;overflow-y:auto}
   .search-results .shead{padding:10px 16px 2px;font-size:.8rem;font-weight:800;
@@ -313,13 +331,21 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21" stroke-linecap="round"/></svg>
           </span>
           <label class="sr-only" for="search-input">Search for a place</label>
-          <input type="search" id="search-input" placeholder="Search place, river, ramp, campground…"
+          <input type="search" id="search-input" placeholder="Search place, river, ramp…"
                  autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search"
                  aria-describedby="search-hint" />
           <button type="button" class="search-clear hidden" id="search-clear" aria-label="Clear search">✕</button>
+          <button type="button" class="search-mic" id="search-mic" aria-pressed="false"
+                  aria-label="Search by voice — tap, then say a place name" title="Tap, then say a place name">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" stroke-linecap="round"/></svg>
+          </button>
           <button type="submit" class="search-go" id="search-go">Search</button>
         </form>
-        <p class="sr-only" id="search-hint">Type a place name like Escatawpa Hollow, then tap Search or pick a result and the chart will fly there.</p>
+        <div class="voice-banner hidden" id="voice-banner" role="status">
+          <span class="vdot" aria-hidden="true"></span>
+          <span id="voice-banner-text">Listening… say a place name</span>
+        </div>
+        <p class="sr-only" id="search-hint">Type a place name like Escatawpa Hollow, or tap the microphone button and say it, then the chart will fly there.</p>
         <div class="search-results hidden" id="search-results" role="listbox" aria-label="Search results"></div>
         <section class="search-card hidden" id="search-card" aria-label="Found place">
           <h2 id="search-card-name"></h2>
@@ -2165,6 +2191,133 @@ function guessPlaceKind(r){
   return "other";
 }
 
+/* ================= voice search (speak to talk) =================
+   Web Speech API: tap the mic, say a place name, the words fill the
+   search box live and the search runs by itself when he stops talking.
+   Works in Chrome on Android (webkitSpeechRecognition); browsers
+   without it get a plain note instead of a dead button. */
+var voiceRec=null, voiceListening=false, voiceTranscript="",
+    voiceHandled=false, voiceErrored=false, voiceCancelled=false;
+var SEARCH_PLACEHOLDER="Search place, river, ramp…";
+function cleanVoiceQuery(text){
+  var q=String(text||"").trim().replace(/[.!?]+$/,"").trim();
+  q=q.replace(/^(please\s+)?(search for|look for|find|go to|take me to|navigate to|show me)\s+/i,"");
+  return q.trim();
+}
+function setVoiceUI(listening,bannerText){
+  voiceListening=listening;
+  $("search-form").classList.toggle("listening",listening);
+  $("search-mic").setAttribute("aria-pressed",listening?"true":"false");
+  $("search-mic").setAttribute("aria-label",listening
+    ? "Listening — tap to stop"
+    : "Search by voice — tap, then say a place name");
+  $("search-input").placeholder=listening
+    ? "Listening… say a place name" : SEARCH_PLACEHOLDER;
+  if(bannerText){
+    $("voice-banner-text").textContent=bannerText;
+    $("voice-banner").classList.remove("hidden");
+  }else{
+    $("voice-banner").classList.add("hidden");
+  }
+}
+function stopVoiceSearch(cancel){
+  if(cancel) voiceCancelled=true;
+  if(voiceRec && voiceListening){
+    try{ voiceRec.stop(); }catch(e){ setVoiceUI(false); }
+  }
+}
+function finishVoiceSearch(){
+  var q=cleanVoiceQuery(voiceTranscript);
+  if(voiceHandled || voiceErrored || voiceCancelled) return;
+  if(!q){
+    notice("Didn't catch that — tap the mic and try again.");
+    return;
+  }
+  voiceHandled=true;
+  $("search-input").value=q;
+  $("search-clear").classList.remove("hidden");
+  clearTimeout(searchTimer);
+  runSearch(q,true);
+}
+function setupVoiceSearch(){
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  var mic=$("search-mic");
+  if(!SR){
+    mic.classList.add("unsupported");
+    mic.setAttribute("aria-label","Voice search is not available in this browser");
+    mic.addEventListener("click",function(){
+      notice("Voice search isn't available in this browser — type the place name instead. It works in Chrome on your phone.");
+    });
+    return;
+  }
+  mic.addEventListener("click",function(){
+    if(voiceListening){ stopVoiceSearch(false); return; }
+    voiceTranscript=""; voiceHandled=false; voiceErrored=false; voiceCancelled=false;
+    var rec=new SR();
+    voiceRec=rec;
+    rec.lang="en-US";
+    rec.interimResults=true;
+    rec.continuous=false;
+    rec.maxAlternatives=1;
+    rec.onstart=function(){
+      setVoiceUI(true,"Listening… say a place name, like “Escatawpa Hollow”");
+    };
+    rec.onresult=function(e){
+      var interim="",finalText="";
+      for(var i=e.resultIndex;i<e.results.length;i++){
+        var t=e.results[i][0].transcript;
+        if(e.results[i].isFinal) finalText+=t; else interim+=t;
+      }
+      voiceTranscript=(finalText||interim).trim();
+      if(voiceTranscript){
+        $("search-input").value=cleanVoiceQuery(voiceTranscript);
+        $("search-clear").classList.remove("hidden");
+        $("voice-banner-text").textContent="Heard: “"+cleanVoiceQuery(voiceTranscript)+"”";
+      }
+      if(finalText){
+        /* Got the whole phrase — search right away, like tapping Search. */
+        voiceHandled=false;
+        try{ rec.stop(); }catch(err){}
+        setVoiceUI(false);
+        finishVoiceSearch();
+      }
+    };
+    rec.onerror=function(e){
+      voiceErrored=true;
+      setVoiceUI(false);
+      if(e.error==="not-allowed"||e.error==="service-not-allowed"){
+        notice("The mic is blocked. Allow microphone access for this site in your browser settings, then tap the mic and try again.");
+      }else if(e.error==="no-speech"){
+        notice("Didn't catch that — tap the mic and try again, a little closer to the phone.");
+      }else if(e.error==="audio-capture"){
+        notice("Couldn't find a microphone on this device — type the place name instead.");
+      }else if(e.error==="network"){
+        notice("Voice search needs a signal and couldn't reach it — check your connection, or type the place name.");
+      }else if(e.error!=="aborted"){
+        notice("Voice search hit a snag ("+e.error+") — tap the mic to try again, or type the place name.");
+      }
+    };
+    rec.onend=function(){
+      var wasListening=voiceListening;
+      setVoiceUI(false);
+      /* He tapped the mic to stop after speaking, or the phone ended
+         listening on a pause — search with whatever was heard. */
+      if(wasListening && voiceTranscript) finishVoiceSearch();
+      else if(wasListening && !voiceErrored && !voiceCancelled && !voiceHandled)
+        notice("Didn't catch that — tap the mic and try again.");
+      voiceRec=null;
+    };
+    try{
+      rec.start();
+      /* onstart may lag; show the listening state right away. */
+      setVoiceUI(true,"Listening… say a place name, like “Escatawpa Hollow”");
+    }catch(err){
+      setVoiceUI(false);
+      notice("Couldn't start the mic — tap it to try again, or type the place name.");
+    }
+  });
+}
+
 /* ================= wiring & init ================= */
 function init(){
   ["navigate","trips","compare"].forEach(function(t){
@@ -2202,10 +2355,12 @@ function init(){
     if(q && !searchResult) runSearch(q,false);
   });
   $("search-clear").addEventListener("click",function(){
+    stopVoiceSearch(true);
     clearSearch(); $("search-input").focus();
   });
+  setupVoiceSearch();
   document.addEventListener("keydown",function(e){
-    if(e.key==="Escape") hideSearchResults();
+    if(e.key==="Escape"){ hideSearchResults(); stopVoiceSearch(true); }
   });
   $("search-dismiss").addEventListener("click",clearSearch);
   $("search-route").addEventListener("click",function(){
