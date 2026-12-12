@@ -293,6 +293,17 @@
   .search-result .rdist{flex:0 0 auto;font-weight:800;color:var(--accent);font-size:.95rem}
   .search-msg{padding:16px;font-weight:600;line-height:1.45}
   .search-attr{padding:8px 16px 12px;color:var(--dim);font-size:.78rem}
+  .heard-wrap{margin-top:6px;background:var(--panel);color:#fff;border-radius:16px;
+    box-shadow:0 6px 24px rgba(6,40,61,.45);padding:12px 14px}
+  .heard-wrap p{margin:0;font-weight:800;font-size:1.02rem;line-height:1.35}
+  .heard-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .heard-chip{background:var(--signal);color:#06283d;font-weight:800;font-size:1rem;
+    border-radius:999px;padding:8px 16px;min-height:48px}
+  body.night .heard-chip{color:#1c0505}
+  .quick-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .quick-chip{background:var(--surface);color:var(--text);border:2px solid var(--panel);
+    font-weight:800;font-size:.95rem;border-radius:999px;padding:6px 14px;min-height:44px;
+    box-shadow:0 3px 12px rgba(6,40,61,.3)}
   .search-card{margin-top:6px;background:var(--panel);color:#fff;border-radius:16px;
     box-shadow:0 6px 24px rgba(6,40,61,.45);padding:14px 16px}
   .search-card h2{margin:0;font-size:1.2rem;line-height:1.25}
@@ -331,7 +342,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21" stroke-linecap="round"/></svg>
           </span>
           <label class="sr-only" for="search-input">Search for a place</label>
-          <input type="search" id="search-input" placeholder="Search place, river, ramp…"
+          <input type="search" id="search-input" placeholder="Search place, boat launch, bridge…"
                  autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search"
                  aria-describedby="search-hint" />
           <button type="button" class="search-clear hidden" id="search-clear" aria-label="Clear search">✕</button>
@@ -345,7 +356,18 @@
           <span class="vdot" aria-hidden="true"></span>
           <span id="voice-banner-text">Listening… say a place name</span>
         </div>
-        <p class="sr-only" id="search-hint">Type a place name like Escatawpa Hollow, or tap the microphone button and say it, then the chart will fly there.</p>
+        <div class="heard-wrap hidden" id="heard-wrap" role="status">
+          <p id="heard-text"></p>
+          <div class="heard-chips" id="heard-chips"></div>
+        </div>
+        <div class="quick-chips hidden" id="quick-chips" aria-label="Find near the chart center">
+          <button type="button" class="quick-chip" data-cat="boat launches">Boat launches</button>
+          <button type="button" class="quick-chip" data-cat="bridges">Bridges &amp; crossings</button>
+          <button type="button" class="quick-chip" data-cat="campgrounds">Campgrounds</button>
+          <button type="button" class="quick-chip" data-cat="marinas">Marinas</button>
+          <button type="button" class="quick-chip" data-cat="fishing piers">Fishing piers</button>
+        </div>
+        <p class="sr-only" id="search-hint">Type a place name like Escatawpa Hollow, or a kind of place like boat launch or bridge over Chickasaw Creek — or tap the microphone button and say it — then the chart will fly there.</p>
         <div class="search-results hidden" id="search-results" role="listbox" aria-label="Search results"></div>
         <section class="search-card hidden" id="search-card" aria-label="Found place">
           <h2 id="search-card-name"></h2>
@@ -2018,10 +2040,167 @@ function stopSim(){
 }
 
 /* ================= place search =================
-   Free-form place search via OpenStreetMap Nominatim (no API key),
-   biased to the Mobile Bay / Gulf Coast viewbox. Saved places match
-   instantly on-device and sit on top; typing is debounced and repeat
-   queries are cached so the free service isn't hammered. */
+   Search that understands how Bruce actually talks: a built-in local
+   gazetteer of Gulf Coast / Mobile Bay / Delta names with fuzzy
+   (sounds-like) matching checked first — "Escataba Hollow", "Dawfin
+   Island" and "Bayou La Battery" still land on the right place — then
+   OpenStreetMap Nominatim for everything else, biased to the coast.
+   Category searches ("boat launch", "bridge over Chickasaw Creek",
+   "campground near Saraland", "marina", "fishing pier") query
+   Overpass for real mapped features around the chart center (or the
+   named place), with a Nominatim supplement while Overpass thinks.
+   Saved places match instantly on-device and sit on top. */
+var GAZETTEER=[
+ {name:"Escatawpa Hollow Park & Campground",area:"Mobile County, Alabama",lat:30.8603,lng:-88.4164,zoom:14,
+  aliases:["escatawpa hollow","escataba hollow","escatawpa hollow park","escatawpa campground"]},
+ {name:"Escatawpa River",area:"Alabama / Mississippi line",lat:30.7314,lng:-88.4548,zoom:12,aliases:["escataba river"]},
+ {name:"Escatawpa",area:"Mississippi",lat:30.4911,lng:-88.5514,zoom:13,aliases:[]},
+ {name:"Dauphin Island",area:"Mobile County, Alabama",lat:30.2542,lng:-88.1125,zoom:12,
+  aliases:["dolphin island","dawfin island","dauphin island alabama"]},
+ {name:"Fort Morgan",area:"Baldwin County, Alabama",lat:30.2282,lng:-88.0229,zoom:13,aliases:[]},
+ {name:"Gulf Shores",area:"Baldwin County, Alabama",lat:30.2711,lng:-87.6894,zoom:12,aliases:[]},
+ {name:"Orange Beach",area:"Baldwin County, Alabama",lat:30.2944,lng:-87.5736,zoom:12,aliases:[]},
+ {name:"Perdido Key",area:"Florida",lat:30.2995,lng:-87.4293,zoom:12,aliases:[]},
+ {name:"Bayou La Batre",area:"Mobile County, Alabama",lat:30.4031,lng:-88.2487,zoom:13,
+  aliases:["bayou la battery","buy you la batre","bayou la bat tree","bayou labatre","la batre"]},
+ {name:"Dog River",area:"Mobile, Alabama",lat:30.6138,lng:-88.1000,zoom:13,aliases:[]},
+ {name:"Fowl River",area:"Mobile County, Alabama",lat:30.4438,lng:-88.1270,zoom:13,aliases:["foul river"]},
+ {name:"Big Creek Lake",area:"Mobile County, Alabama",lat:30.7621,lng:-88.3486,zoom:13,aliases:["big creek"]},
+ {name:"Mobile Bay",area:"Alabama Gulf Coast",lat:30.4560,lng:-88.0111,zoom:10,aliases:[]},
+ {name:"Mobile River",area:"Mobile, Alabama",lat:30.7000,lng:-88.0400,zoom:12,aliases:[]},
+ {name:"Mobile",area:"Alabama",lat:30.6944,lng:-88.0431,zoom:12,aliases:["mobile alabama","downtown mobile"]},
+ {name:"Tensaw River",area:"Mobile–Tensaw Delta, Alabama",lat:30.8500,lng:-87.9500,zoom:11,
+  aliases:["tensaw","tensaw delta","the delta"]},
+ {name:"Alabama River",area:"Alabama",lat:31.3500,lng:-87.5500,zoom:10,aliases:[]},
+ {name:"Chickasaw Creek",area:"Mobile County, Alabama",lat:30.7858,lng:-88.1226,zoom:13,aliases:[]},
+ {name:"Three Mile Creek",area:"Mobile, Alabama",lat:30.7053,lng:-88.1001,zoom:13,aliases:["3 mile creek"]},
+ {name:"Rabbit Creek",area:"Mobile, Alabama",lat:30.5597,lng:-88.1577,zoom:13,aliases:[]},
+ {name:"Deer River",area:"Mobile County, Alabama",lat:30.5387,lng:-88.0817,zoom:13,aliases:[]},
+ {name:"Theodore",area:"Mobile County, Alabama",lat:30.5464,lng:-88.2024,zoom:13,aliases:[]},
+ {name:"Bayou Sara",area:"Saraland, Alabama",lat:30.8309,lng:-88.0775,zoom:13,aliases:["bayou sarah"]},
+ {name:"Creola",area:"Mobile County, Alabama",lat:30.8919,lng:-88.0397,zoom:13,aliases:[]},
+ {name:"Saraland",area:"Mobile County, Alabama",lat:30.8207,lng:-88.0706,zoom:13,aliases:["sara land"]},
+ {name:"Satsuma",area:"Mobile County, Alabama",lat:30.8532,lng:-88.0561,zoom:13,aliases:[]},
+ {name:"Chickasaw",area:"Mobile County, Alabama",lat:30.7638,lng:-88.0747,zoom:13,aliases:[]},
+ {name:"Prichard",area:"Mobile County, Alabama",lat:30.7388,lng:-88.0789,zoom:13,aliases:["pritchard"]},
+ {name:"Semmes",area:"Mobile County, Alabama",lat:30.7787,lng:-88.2588,zoom:13,aliases:["sims alabama"]},
+ {name:"Wilmer",area:"Mobile County, Alabama",lat:30.8232,lng:-88.3614,zoom:13,aliases:[]},
+ {name:"Citronelle",area:"Mobile County, Alabama",lat:31.0938,lng:-88.2343,zoom:13,aliases:[]},
+ {name:"Grand Bay",area:"Mobile County, Alabama",lat:30.4722,lng:-88.3465,zoom:13,aliases:[]},
+ {name:"Coden",area:"Mobile County, Alabama",lat:30.3830,lng:-88.2383,zoom:13,aliases:["codeine alabama"]},
+ {name:"Mount Vernon",area:"Mobile County, Alabama",lat:31.0852,lng:-88.0133,zoom:13,aliases:["mt vernon"]},
+ {name:"Fairhope",area:"Baldwin County, Alabama",lat:30.5232,lng:-87.9028,zoom:13,aliases:["fair hope"]},
+ {name:"Daphne",area:"Baldwin County, Alabama",lat:30.6035,lng:-87.9036,zoom:13,aliases:[]},
+ {name:"Spanish Fort",area:"Baldwin County, Alabama",lat:30.6755,lng:-87.9040,zoom:13,aliases:[]},
+ {name:"Historic Blakeley State Park",area:"Spanish Fort, Alabama",lat:30.7417,lng:-87.9185,zoom:13,
+  aliases:["blakeley","blakely","blakeley state park"]},
+ {name:"Stockton",area:"Baldwin County, Alabama",lat:30.9906,lng:-87.8606,zoom:13,aliases:[]},
+ {name:"Bay Minette",area:"Baldwin County, Alabama",lat:30.8830,lng:-87.7730,zoom:13,aliases:[]},
+ {name:"Perdido River",area:"Alabama / Florida line",lat:30.7207,lng:-87.4997,zoom:12,aliases:[]},
+ {name:"Bon Secour",area:"Baldwin County, Alabama",lat:30.3184,lng:-87.7258,zoom:13,
+  aliases:["bon secure","bon secour river"]},
+ {name:"Weeks Bay",area:"Baldwin County, Alabama",lat:30.3953,lng:-87.8320,zoom:13,aliases:["weeks bayou"]},
+ {name:"Fish River",area:"Baldwin County, Alabama",lat:30.7261,lng:-87.7900,zoom:12,aliases:[]},
+ {name:"Magnolia River",area:"Baldwin County, Alabama",lat:30.4006,lng:-87.7507,zoom:13,aliases:[]},
+ {name:"Magnolia Springs",area:"Baldwin County, Alabama",lat:30.3996,lng:-87.7761,zoom:13,aliases:[]},
+ {name:"Josephine",area:"Baldwin County, Alabama",lat:30.3266,lng:-87.5311,zoom:13,aliases:[]},
+ {name:"Elberta",area:"Baldwin County, Alabama",lat:30.4144,lng:-87.5982,zoom:13,aliases:["alberta alabama"]},
+ {name:"Lillian",area:"Baldwin County, Alabama",lat:30.4098,lng:-87.4396,zoom:13,aliases:[]},
+ {name:"Foley",area:"Baldwin County, Alabama",lat:30.4066,lng:-87.6836,zoom:13,aliases:[]},
+ {name:"Loxley",area:"Baldwin County, Alabama",lat:30.6182,lng:-87.7530,zoom:13,aliases:[]},
+ {name:"Robertsdale",area:"Baldwin County, Alabama",lat:30.5553,lng:-87.7110,zoom:13,aliases:["roberts dale"]},
+ {name:"Perdido Beach",area:"Baldwin County, Alabama",lat:30.3449,lng:-87.4975,zoom:13,aliases:[]},
+ {name:"Ono Island",area:"Baldwin County, Alabama",lat:30.2935,lng:-87.4975,zoom:13,aliases:["oh no island"]},
+ {name:"Wolf Bay",area:"Baldwin County, Alabama",lat:30.3273,lng:-87.5935,zoom:13,aliases:[]},
+ {name:"Little Lagoon",area:"Gulf Shores, Alabama",lat:30.2464,lng:-87.7468,zoom:13,aliases:[]},
+ {name:"Claiborne",area:"Monroe County, Alabama",lat:31.5402,lng:-87.5155,zoom:13,aliases:["clayborn"]},
+ {name:"Atmore",area:"Escambia County, Alabama",lat:31.0238,lng:-87.4939,zoom:13,aliases:[]},
+ {name:"Pensacola",area:"Florida",lat:30.4213,lng:-87.2169,zoom:12,aliases:[]},
+ {name:"Biloxi",area:"Mississippi",lat:30.4008,lng:-88.8894,zoom:12,aliases:[]},
+ {name:"Gulfport",area:"Mississippi",lat:30.3674,lng:-89.0928,zoom:12,aliases:[]},
+ {name:"Ocean Springs",area:"Mississippi",lat:30.4113,lng:-88.8279,zoom:13,aliases:[]},
+ {name:"Pascagoula",area:"Mississippi",lat:30.3647,lng:-88.5586,zoom:12,aliases:["pasca goula"]},
+ {name:"Gautier",area:"Mississippi",lat:30.3858,lng:-88.6117,zoom:13,aliases:["goat yay","go shay"]},
+ {name:"Moss Point",area:"Mississippi",lat:30.4116,lng:-88.5345,zoom:13,aliases:[]},
+ {name:"Leakesville",area:"Mississippi",lat:31.1531,lng:-88.5515,zoom:13,aliases:["leaksville"]}
+];
+function normText(s){
+  return String(s==null?"":s).toLowerCase().replace(/&/g," and ")
+    .replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
+}
+/* Southern-speech spellings the phone tends to produce, folded back to
+   the real local name before matching. */
+function normPlace(s){
+  var t=" "+normText(s)+" ";
+  t=t.replace(/ holler /g," hollow ")
+     .replace(/ buy you /g," bayou ").replace(/ by you /g," bayou ")
+     .replace(/ dawfin /g," dauphin ").replace(/ dolphin island /g," dauphin island ")
+     .replace(/ a scatawpa /g," escatawpa ").replace(/ scatawpa /g," escatawpa ")
+     .replace(/ escataba /g," escatawpa ").replace(/ escatawba /g," escatawpa ")
+     .replace(/ escatapa /g," escatawpa ").replace(/ escataupa /g," escatawpa ")
+     .replace(/ saint /g," st ").replace(/ mount /g," mt ");
+  return t.replace(/\s+/g," ").trim();
+}
+function editDist(a,b){
+  var m=a.length,n=b.length,i,j,prev=[],cur=[];
+  for(j=0;j<=n;j++) prev[j]=j;
+  for(i=1;i<=m;i++){
+    cur[0]=i;
+    for(j=1;j<=n;j++)
+      cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    var tmp=prev; prev=cur; cur=tmp;
+  }
+  return prev[n];
+}
+function textSim(a,b){
+  if(!a||!b) return 0;
+  if(a===b) return 1;
+  return 1-editDist(a,b)/Math.max(a.length,b.length);
+}
+/* How well a spoken/typed query matches one known name: whole-string
+   similarity plus per-word best matches, so one mangled word in a
+   multi-word name doesn't sink the match. */
+function nameScore(query,name){
+  var q=normPlace(query), p=normPlace(name);
+  if(!q||!p) return 0;
+  if(q===p) return 1;
+  var qt=q.split(" "), pt=p.split(" ");
+  /* A trailing state name shouldn't hurt: "Escatawpa Hollow Alabama". */
+  if(qt.length>1 && /^(alabama|mississippi|florida|al|ms|fl)$/.test(qt[qt.length-1])){
+    qt=qt.slice(0,-1); q=qt.join(" ");
+    if(q===p) return 1;
+  }
+  var whole=textSim(q,p);
+  var sum=0;
+  pt.forEach(function(w){
+    var best=0;
+    qt.forEach(function(x){ best=Math.max(best,textSim(x,w)); });
+    sum+=best;
+  });
+  var token=sum/pt.length;
+  /* Extra spoken words count against a shorter name, so "Escatawpa
+     Hollow" beats the town of Escatawpa and "Chickasaw Creek" beats
+     Chickasaw. */
+  token-=Math.max(0,qt.length-pt.length)*0.12;
+  var score=Math.max(whole,token);
+  if(q.length>=3 && (p.indexOf(q)===0 || pt.some(function(w){return w.indexOf(q)===0;})))
+    score=Math.max(score,0.72);
+  if(q.length>=5 && (p.indexOf(q)>=0 || q.indexOf(p)>=0))
+    score=Math.max(score,0.88);
+  return score;
+}
+function gazetteerResults(q){
+  var out=[];
+  GAZETTEER.forEach(function(g){
+    var score=nameScore(q,g.name);
+    (g.aliases||[]).forEach(function(a){ score=Math.max(score,nameScore(q,a)); });
+    if(score>=0.62)
+      out.push({name:g.name,area:g.area,lat:g.lat,lng:g.lng,zoom:g.zoom,
+                bbox:null,source:"local",score:score});
+  });
+  out.sort(function(a,b){ return b.score-a.score; });
+  return out.slice(0,5);
+}
 function searchPinSvg(){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'+
     '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
@@ -2033,14 +2212,20 @@ function localSearchResults(q){
     var la=parseFloat(coord[1]), ln=parseFloat(coord[2]);
     if(Math.abs(la)<=90 && Math.abs(ln)<=180)
       out.push({name:"Coordinates "+fmtCoords({lat:la,lng:ln}),area:"Typed-in latitude, longitude",
-                lat:la,lng:ln,bbox:null,source:"coords"});
+                lat:la,lng:ln,bbox:null,source:"coords",score:1});
   }
   store.places.forEach(function(p){
-    if(p.name.toLowerCase().indexOf(needle)>=0 ||
-       (p.notes||"").toLowerCase().indexOf(needle)>=0)
+    var hit=p.name.toLowerCase().indexOf(needle)>=0 ||
+            (p.notes||"").toLowerCase().indexOf(needle)>=0;
+    var score=hit?0.95:nameScore(q,p.name);
+    if(hit || score>=0.78)
       out.push({name:p.name,area:"Your saved place · "+KIND_LABEL[p.kind]+" · "+fmtCoords(p),
-                lat:p.lat,lng:p.lng,bbox:null,source:"saved",placeId:p.id});
+                lat:p.lat,lng:p.lng,bbox:null,source:"saved",placeId:p.id,score:score});
   });
+  gazetteerResults(q).forEach(function(g){
+    if(!out.some(function(o){ return distNm(o,g)<0.05; })) out.push(g);
+  });
+  out.sort(function(a,b){ return (b.score||0)-(a.score||0); });
   return out;
 }
 function searchDistLabel(r){
@@ -2050,19 +2235,24 @@ function searchDistLabel(r){
 }
 function renderSearchResults(local,remote,msg){
   var el=$("search-results");
-  searchList=local.concat(remote||[]);
-  var html="";
-  if(local.length)
-    html+='<p class="shead">Your saved places</p>'+local.map(function(r,i){
-      return searchResultHtml(r,i);
-    }).join("");
-  if(remote && remote.length)
-    html+=(local.length?'<p class="shead">Places</p>':"")+remote.map(function(r,i){
-      return searchResultHtml(r,local.length+i);
-    }).join("");
+  searchList=(local||[]).concat(remote||[]);
+  var html="", idx=0;
+  function group(title,items){
+    if(!items.length) return "";
+    var h='<p class="shead">'+esc(title)+"</p>";
+    items.forEach(function(r){ h+=searchResultHtml(r,idx++); });
+    return h;
+  }
+  var saved=(local||[]).filter(function(r){return r.source==="saved"||r.source==="coords";});
+  var known=(local||[]).filter(function(r){return r.source==="local";});
+  /* Keep searchList order in step with the rendered groups. */
+  searchList=saved.concat(known).concat(remote||[]);
+  html+=group("Your saved places",saved);
+  html+=group("Local places",known);
+  html+=group(remote&&remote.length&&remote[0].source==="feature"?"Found near here":"Places",remote||[]);
   if(msg) html+='<p class="search-msg">'+esc(msg)+"</p>";
   if(remote && remote.length)
-    html+='<p class="search-attr">Place search © OpenStreetMap contributors</p>';
+    html+='<p class="search-attr">Place data © OpenStreetMap contributors</p>';
   el.innerHTML=html;
   el.classList.toggle("hidden",!html);
   Array.prototype.forEach.call(el.querySelectorAll("[data-search-idx]"),function(b){
@@ -2080,65 +2270,346 @@ function searchResultHtml(r,idx){
     '<span class="rdist num">'+esc(searchDistLabel(r))+"</span></button>";
 }
 function hideSearchResults(){ $("search-results").classList.add("hidden"); }
-function runSearch(q,flyFirst){
-  q=(q||"").trim();
+
+/* ---- category search: launches, bridges, campgrounds, marinas, piers ---- */
+var CATEGORIES=[
+ {key:"launch",label:"Boat launch",plural:"boat launches",
+  re:/\b(boat\s+)?(launch|launches|ramp|ramps)\b/,nom:"boat launch"},
+ {key:"bridge",label:"Bridge / creek crossing",plural:"bridges & creek crossings",
+  re:/\b(bridges?|creek\s+crossings?|crossings?)\b/,nom:"bridge"},
+ {key:"camp",label:"Campground",plural:"campgrounds",
+  re:/\b(campgrounds?|camp\s?sites?|camping)\b/,nom:"campground"},
+ {key:"marina",label:"Marina",plural:"marinas",
+  re:/\bmarinas?\b/,nom:"marina"},
+ {key:"pier",label:"Fishing pier",plural:"fishing piers",
+  re:/\b(fishing\s+)?piers?\b/,nom:"fishing pier"}
+];
+function parseCategory(q){
+  var t=normText(q);
+  for(var i=0;i<CATEGORIES.length;i++){
+    var cat=CATEGORIES[i];
+    if(cat.re.test(t)){
+      var rest=t.replace(cat.re," ")
+        .replace(/\b(near|around|at|in|on|over|across|closest|nearest|close|to|the|a|an|me|here|please)\b/g," ")
+        .replace(/\s+/g," ").trim();
+      return {cat:cat,placeText:rest};
+    }
+  }
+  return null;
+}
+function overpassQuery(cat,center){
+  var around="(around:25000,"+center.lat.toFixed(5)+","+center.lng.toFixed(5)+")";
+  var body="";
+  if(cat.key==="launch")
+    body='(node["leisure"="slipway"]'+around+';way["leisure"="slipway"]'+around+';);out center 60;';
+  else if(cat.key==="bridge")
+    body='way["bridge"]["bridge"!="no"]["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential)$"]'+
+         around+';out center 150;';
+  else if(cat.key==="camp")
+    body='(node["tourism"="camp_site"]'+around+';way["tourism"="camp_site"]'+around+
+         ';relation["tourism"="camp_site"]'+around+';);out center 60;';
+  else if(cat.key==="marina")
+    body='(node["leisure"="marina"]'+around+';way["leisure"="marina"]'+around+
+         ';relation["leisure"="marina"]'+around+';);out center 60;';
+  else if(cat.key==="pier")
+    body='(node["man_made"="pier"]'+around+';way["man_made"="pier"]'+around+';);out center 60;';
+  return "[out:json][timeout:20];"+body;
+}
+function featureName(cat,tags){
+  if(tags.name) return tags.name;
+  if(cat.key==="bridge" && tags.ref) return tags.ref+" bridge";
+  return cat.label;
+}
+function featureArea(cat,tags,centerName){
+  var bits=[];
+  if(cat.key==="bridge"){
+    bits.push(tags.bridge==="culvert"?"Creek crossing under the road":"Road bridge / creek crossing");
+    if(tags.highway) bits.push(tags.highway.replace(/_/g," ")+" road");
+  }else if(!tags.name){
+    bits.push(cat.label+" (unnamed on the map)");
+  }else{
+    bits.push(cat.label);
+  }
+  if(centerName) bits.push("near "+centerName);
+  return bits.join(" · ");
+}
+function overpassResults(cat,center,centerName,elements){
+  var out=[];
+  (elements||[]).forEach(function(e){
+    var lat=e.lat!=null?e.lat:(e.center&&e.center.lat);
+    var lng=e.lon!=null?e.lon:(e.center&&e.center.lon);
+    if(!isFinite(lat)||!isFinite(lng)) return;
+    var tags=e.tags||{};
+    out.push({name:featureName(cat,tags),area:featureArea(cat,tags,centerName),
+              lat:lat,lng:lng,bbox:null,source:"feature",kind:cat.key,
+              named:!!tags.name,zoom:14});
+  });
+  return tidyFeatures(cat,center,out);
+}
+/* Sort nearest-first, drop duplicate segments of the same bridge /
+   launch, cap at 25 so the list stays thumb-friendly. */
+function tidyFeatures(cat,center,list){
+  list.sort(function(a,b){ return distNm(center,a)-distNm(center,b); });
+  var out=[];
+  list.forEach(function(r){
+    var dup=out.some(function(o){
+      var d=distNm(o,r);
+      if(d<0.03) return true;
+      if(cat.key==="bridge" && d<0.35 &&
+         (normText(o.name)===normText(r.name) || (!o.named && !r.named))) return true;
+      if(d<0.08 && normText(o.name)===normText(r.name)) return true;
+      return false;
+    });
+    if(!dup) out.push(r);
+  });
+  return out.slice(0,25);
+}
+function nominatimFetch(url,signal){
+  return fetch(url,signal?{signal:signal}:undefined)
+    .then(function(res){ if(!res.ok) throw new Error("search "+res.status); return res.json(); });
+}
+function nominatimRows(rows,q){
+  var home={lat:30.69,lng:-88.04};
+  return (rows||[]).map(function(row){
+    var parts=String(row.display_name||"").split(", ");
+    return { name:row.name||parts[0]||q,
+             area:parts.slice(row.name&&parts[0]===row.name?1:0).join(", "),
+             lat:parseFloat(row.lat), lng:parseFloat(row.lon),
+             bbox:row.boundingbox||null, source:"osm",
+             cls:row.class||"", type:row.type||"" };
+  }).filter(function(r){
+    /* A same-named place three states away is a mishearing, not a match. */
+    return isFinite(r.lat)&&isFinite(r.lng)&&distNm(home,r)<280;
+  });
+}
+function categoryNominatim(cat,center,centerName){
+  var vb=[center.lng-0.35,center.lat+0.28,center.lng+0.35,center.lat-0.28].join(",");
+  var url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=12&countrycodes=us"+
+    "&viewbox="+vb+"&bounded=1&accept-language=en&q="+encodeURIComponent(cat.nom);
+  return nominatimFetch(url).then(function(rows){
+    var list=nominatimRows(rows,cat.nom).filter(function(r){
+      var n=normText(r.name);
+      if(cat.key==="launch") return r.type==="slipway"||/\b(launch|ramp)\b/.test(n);
+      if(cat.key==="bridge") return r.type==="bridge"||/\bbridge\b/.test(n);
+      if(cat.key==="camp") return r.cls==="tourism";
+      if(cat.key==="marina") return /\bmarina\b/.test(n)||r.type==="marina";
+      if(cat.key==="pier") return r.type==="pier"||/\bpier\b/.test(n);
+      return true;
+    }).map(function(r){
+      r.source="feature"; r.kind=cat.key; r.named=true; r.zoom=14; r.bbox=null;
+      if(centerName) r.area=cat.label+" · near "+centerName;
+      return r;
+    });
+    return tidyFeatures(cat,center,list);
+  }).catch(function(){ return []; });
+}
+/* Overpass can be slow; race the main server against a mirror and
+   take whichever answers first, with a hard timeout either way. */
+function overpassFetch(cat,center){
+  var query=overpassQuery(cat,center);
+  var hosts=["https://overpass-api.de/api/interpreter",
+             "https://overpass.kumi.systems/api/interpreter"];
+  return new Promise(function(resolve,reject){
+    var settled=false, failures=0, controllers=[];
+    var timer=setTimeout(function(){
+      if(settled) return; settled=true;
+      controllers.forEach(function(c){ try{c.abort();}catch(e){} });
+      reject(new Error("overpass timeout"));
+    },26000);
+    hosts.forEach(function(host){
+      var ctrl=("AbortController" in window)?new AbortController():null;
+      if(ctrl) controllers.push(ctrl);
+      fetch(host,{method:"POST",
+                  headers:{"Content-Type":"application/x-www-form-urlencoded"},
+                  body:"data="+encodeURIComponent(query),
+                  signal:ctrl?ctrl.signal:undefined})
+      .then(function(res){ if(!res.ok) throw new Error("overpass "+res.status); return res.json(); })
+      .then(function(data){
+        if(settled) return; settled=true; clearTimeout(timer);
+        controllers.forEach(function(c){ try{c.abort();}catch(e){} });
+        resolve(data.elements||[]);
+      }).catch(function(){
+        failures++;
+        if(!settled && failures>=hosts.length){
+          settled=true; clearTimeout(timer);
+          reject(new Error("overpass unavailable"));
+        }
+      });
+    });
+  });
+}
+var categoryCache={};
+function resolveCategoryCenter(placeText){
+  if(!placeText){
+    if(gps) return Promise.resolve({lat:gps.lat,lng:gps.lng,name:"you"});
+    var c=map?map.getCenter():{lat:30.69,lng:-88.04};
+    return Promise.resolve({lat:c.lat,lng:c.lng,name:"the chart center"});
+  }
+  var gaz=gazetteerResults(placeText);
+  if(gaz.length && gaz[0].score>=0.72)
+    return Promise.resolve({lat:gaz[0].lat,lng:gaz[0].lng,name:gaz[0].name});
+  var url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&countrycodes=us"+
+    "&viewbox=-89.2,31.4,-86.8,29.8&accept-language=en&q="+
+    encodeURIComponent(placeText+", Alabama");
+  return nominatimFetch(url).then(function(rows){
+    var list=nominatimRows(rows,placeText);
+    if(list.length) return {lat:list[0].lat,lng:list[0].lng,name:list[0].name};
+    var c=map?map.getCenter():{lat:30.69,lng:-88.04};
+    return {lat:c.lat,lng:c.lng,name:"the chart center",unresolved:placeText};
+  }).catch(function(){
+    var c=map?map.getCenter():{lat:30.69,lng:-88.04};
+    return {lat:c.lat,lng:c.lng,name:"the chart center",unresolved:placeText};
+  });
+}
+function runCategorySearch(parsed,q){
+  var cat=parsed.cat;
+  var seq=++searchSeq;
+  if(searchAbort) try{ searchAbort.abort(); }catch(e){}
+  renderSearchResults([],null,"Searching for "+cat.plural+"… this can take a few seconds.");
+  return resolveCategoryCenter(parsed.placeText).then(function(center){
+    if(seq!==searchSeq) return false;
+    var cacheKey=cat.key+"@"+center.lat.toFixed(2)+","+center.lng.toFixed(2);
+    if(categoryCache[cacheKey]){
+      var cached=categoryCache[cacheKey];
+      searchQueryDone=q;
+      renderSearchResults([],cached,
+        cached.length?"":"No "+cat.plural+" found near "+center.name+". Pan the chart and search again.");
+      return cached.length>0;
+    }
+    renderSearchResults([],null,"Searching for "+cat.plural+" near "+center.name+"… this can take a few seconds.");
+    var quick=[];
+    var quickDone=categoryNominatim(cat,center,center.name).then(function(list){
+      if(seq!==searchSeq) return;
+      quick=list;
+      if(list.length)
+        renderSearchResults([],list,"Still searching the detailed map for more "+cat.plural+"…");
+    });
+    return overpassFetch(cat,center).then(function(elements){
+      if(seq!==searchSeq) return false;
+      var list=overpassResults(cat,center,center.name,elements);
+      /* Merge in anything the quick search found that Overpass missed. */
+      quick.forEach(function(r){
+        if(!list.some(function(o){ return distNm(o,r)<0.08; })) list.push(r);
+      });
+      list=tidyFeatures(cat,center,list);
+      categoryCache[cacheKey]=list;
+      searchQueryDone=q;
+      var note=center.unresolved
+        ? "Couldn't pin down “"+center.unresolved+"”, so I searched around the chart center. "
+        : "";
+      renderSearchResults([],list,
+        list.length?note+"Tap one to fly there — nearest first.":
+        note+"No "+cat.plural+" mapped near "+center.name+". Pan the chart closer and search again, or try a place name.");
+      if(list.length===1) selectSearchResult(list[0]);
+      return list.length>0;
+    }).catch(function(){
+      if(seq!==searchSeq) return false;
+      return quickDone.then(function(){
+        if(seq!==searchSeq) return false;
+        searchQueryDone=q;
+        if(quick.length){
+          renderSearchResults([],quick,
+            "The detailed map search timed out — showing the "+cat.plural+" I could find near "+center.name+". Tap one to fly there.");
+          return true;
+        }
+        renderSearchResults([],null,
+          "Couldn't reach the map search for "+cat.plural+" — check your signal and tap Search to try again.");
+        return false;
+      });
+    });
+  });
+}
+
+/* ---- name search ---- */
+function runSearch(qRaw,flyFirst,opts){
+  opts=opts||{};
+  var q=cleanSearchQuery(qRaw);
   var local=localSearchResults(q);
   if(q.length<3){
     renderSearchResults(local,null,
       q.length?"Keep typing — a place name, river, ramp, or campground.":
-               "Type a place name — try “Escatawpa Hollow” or “Dauphin Island”.");
-    return;
+               "Type or say a place — try “Escatawpa Hollow”, “boat launch”, or “bridge over Chickasaw Creek”.");
+    return Promise.resolve(false);
+  }
+  var parsed=parseCategory(q);
+  if(parsed){
+    if(!flyFirst && !opts.category){
+      renderSearchResults(local,null,
+        "Tap Search to find "+parsed.cat.plural+
+        (parsed.placeText?" near “"+parsed.placeText+"”":" near the chart center")+".");
+      return Promise.resolve(false);
+    }
+    return runCategorySearch(parsed,q);
+  }
+  var strong=local.filter(function(r){ return (r.score||0)>=0.86; });
+  /* One spoken word that fits several places ("Mobile", "Chickasaw")
+     shows the list instead of guessing wrong. */
+  var ambiguous=strong.length>1 && distNm(strong[0],strong[1])>0.5 &&
+    ((strong[0].score-strong[1].score)<0.04 || q.split(/\s+/).length===1);
+  if(flyFirst && strong.length && !ambiguous){
+    searchQueryDone=q;
+    selectSearchResult(strong[0]);
+    return Promise.resolve(true);
+  }
+  if(flyFirst && ambiguous){
+    searchQueryDone=q;
+    renderSearchResults(local,null,"A few places go by that name — tap the one you mean.");
+    return Promise.resolve(true);
   }
   if(searchCache[q]){
     searchQueryDone=q;
-    if(flyFirst && (local.length||searchCache[q].length)){
-      selectSearchResult(local[0]||searchCache[q][0]);
+    var cachedRemote=searchCache[q];
+    if(flyFirst && (local.length||cachedRemote.length) && !ambiguous &&
+       ((local[0]&&(local[0].score||0)>=0.8)||cachedRemote.length===1||
+        (cachedRemote[0]&&nameScore(q,cachedRemote[0].name)>=0.75))){
+      selectSearchResult(local.length&&(local[0].score||0)>=0.8?local[0]:cachedRemote[0]);
     }else{
-      renderSearchResults(local,searchCache[q],
-        searchCache[q].length||local.length?"":
-        "No match for “"+q+"”. Try adding the town or state — like “Escatawpa Hollow, Alabama”.");
+      renderSearchResults(local,cachedRemote,
+        cachedRemote.length||local.length?
+          (ambiguous?"A few places go by that name — tap the one you mean.":""):
+          "No match for “"+q+"”. Try adding the town or state — like “Escatawpa Hollow, Alabama” — or tap the mic and say it again.");
     }
-    return;
+    return Promise.resolve(local.length>0||cachedRemote.length>0);
   }
   renderSearchResults(local,null,"Searching for “"+q+"”…");
   var seq=++searchSeq;
   if(searchAbort) try{ searchAbort.abort(); }catch(e){}
   searchAbort=("AbortController" in window)?new AbortController():null;
-  var url="https://nominatim.openstreetmap.org/search?format=json&limit=6"+
+  var url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&countrycodes=us"+
     "&viewbox=-89.2,31.4,-86.8,29.8&accept-language=en&q="+encodeURIComponent(q);
-  fetch(url,searchAbort?{signal:searchAbort.signal}:undefined)
-  .then(function(res){ if(!res.ok) throw new Error("search "+res.status); return res.json(); })
+  return nominatimFetch(url,searchAbort?searchAbort.signal:undefined)
   .then(function(rows){
-    if(seq!==searchSeq) return;
-    var remote=(rows||[]).map(function(row){
-      var parts=String(row.display_name||"").split(", ");
-      return { name:row.name||parts[0]||q,
-               area:parts.slice(row.name&&parts[0]===row.name?1:0).join(", "),
-               lat:parseFloat(row.lat), lng:parseFloat(row.lon),
-               bbox:row.boundingbox||null, source:"osm" };
-    }).filter(function(r){ return isFinite(r.lat)&&isFinite(r.lng); });
-    /* Drop online duplicates of a saved place at the same spot. */
+    if(seq!==searchSeq) return false;
+    var remote=nominatimRows(rows,q);
+    /* Drop online duplicates of a place we already listed. */
     remote=remote.filter(function(r){
       return !local.some(function(l){ return distNm(l,r)<0.05; });
     });
     searchCache[q]=remote; searchQueryDone=q;
-    if(flyFirst && (local.length||remote.length)){
-      selectSearchResult(local[0]||remote[0]);
+    var confidentRemote=remote.length===1 ||
+      (remote[0]&&nameScore(q,remote[0].name)>=0.75);
+    if(flyFirst && !ambiguous && (strong.length||confidentRemote)){
+      selectSearchResult(strong.length?strong[0]:remote[0]);
     }else{
       renderSearchResults(local,remote,
-        remote.length||local.length?"":
-        "No match for “"+q+"”. Try adding the town or state — like “Escatawpa Hollow, Alabama”, or check the spelling.");
+        remote.length||local.length?
+          (ambiguous?"A few places go by that name — tap the one you mean.":
+           flyFirst?"Tap the place you mean.":""):
+          "No match for “"+q+"”. Try adding the town or state — like “Escatawpa Hollow, Alabama” — or check the spelling.");
     }
+    return local.length>0||remote.length>0;
   }).catch(function(err){
-    if(seq!==searchSeq || (err&&err.name==="AbortError")) return;
+    if(seq!==searchSeq || (err&&err.name==="AbortError")) return false;
     renderSearchResults(local,null,
       "Couldn't reach place search — check your signal and try again."+
-      (local.length?" Your saved matches above still work.":""));
+      (local.length?" The local matches above still work.":""));
+    return local.length>0;
   });
 }
 function selectSearchResult(r){
   searchResult=r;
   hideSearchResults();
+  hideHeard();
   $("search-input").value=r.name;
   $("search-clear").classList.remove("hidden");
   if(document.activeElement===$("search-input")) $("search-input").blur();
@@ -2149,7 +2620,7 @@ function selectSearchResult(r){
                            [parseFloat(r.bbox[1]),parseFloat(r.bbox[3])]);
       map.flyToBounds(b.pad(0.35),{maxZoom:14,duration:1.2});
     }else{
-      map.flyTo([r.lat,r.lng],13,{duration:1.2});
+      map.flyTo([r.lat,r.lng],r.zoom||13,{duration:1.2});
     }
   }
   if(searchLayer){
@@ -2179,31 +2650,46 @@ function clearSearch(){
   if(searchLayer) searchLayer.clearLayers();
   $("search-card").classList.add("hidden");
   hideSearchResults();
+  hideHeard();
   $("search-input").value="";
   $("search-clear").classList.add("hidden");
 }
 function guessPlaceKind(r){
   var s=(r.name+" "+(r.area||"")).toLowerCase();
-  if(/campground|camp|park/.test(s)) return "camp";
-  if(/ramp|launch/.test(s)) return "ramp";
-  if(/marina|fuel/.test(s)) return "fuel";
-  if(/fishing|pier/.test(s)) return "fishing";
+  if(r.kind==="launch"||/boat launch|boat ramp|ramp|launch/.test(s)) return "ramp";
+  if(r.kind==="camp"||/campground|camp|park/.test(s)) return "camp";
+  if(r.kind==="marina"||/marina|fuel/.test(s)) return "fuel";
+  if(r.kind==="pier"||/fishing|pier/.test(s)) return "fishing";
   return "other";
 }
 
 /* ================= voice search (speak to talk) =================
-   Web Speech API: tap the mic, say a place name, the words fill the
-   search box live and the search runs by itself when he stops talking.
+   Web Speech API tuned for Bruce: it keeps listening through a pause
+   mid-name, keeps the phone's top five guesses at what he said, strips
+   "take me to / find me a / near me" filler, and tries each guess
+   against the local gazetteer and map search until one finds
+   something. If none do, the guesses show as tappable chips so he can
+   pick what he meant instead of starting over.
    Works in Chrome on Android (webkitSpeechRecognition); browsers
    without it get a plain note instead of a dead button. */
 var voiceRec=null, voiceListening=false, voiceTranscript="",
-    voiceHandled=false, voiceErrored=false, voiceCancelled=false;
-var SEARCH_PLACEHOLDER="Search place, river, ramp…";
-function cleanVoiceQuery(text){
+    voiceAlternatives=[], voiceFinalText="",
+    voiceHandled=false, voiceErrored=false, voiceCancelled=false,
+    voiceFinishTimer=null;
+var SEARCH_PLACEHOLDER="Search place, boat launch, bridge…";
+function cleanSearchQuery(text){
   var q=String(text||"").trim().replace(/[.!?]+$/,"").trim();
-  q=q.replace(/^(please\s+)?(search for|look for|find|go to|take me to|navigate to|show me)\s+/i,"");
-  return q.trim();
+  var prev="";
+  while(q!==prev){
+    prev=q;
+    q=q.replace(/^(hey\s+)?(lurch|please)[,\s]+/i,"")
+       .replace(/^(please\s+)?(search for|look for|find me|find|go to|take me to|navigate to|show me|where is|where are|where's|get me to|bring me to)\s+/i,"")
+       .replace(/^(the\s+)?(closest|nearest)\s+/i,"$1");
+  }
+  q=q.replace(/\s+(please|near me|around here)$/i,"").trim();
+  return q;
 }
+function cleanVoiceQuery(text){ return cleanSearchQuery(text); }
 function setVoiceUI(listening,bannerText){
   voiceListening=listening;
   $("search-form").classList.toggle("listening",listening);
@@ -2212,7 +2698,7 @@ function setVoiceUI(listening,bannerText){
     ? "Listening — tap to stop"
     : "Search by voice — tap, then say a place name");
   $("search-input").placeholder=listening
-    ? "Listening… say a place name" : SEARCH_PLACEHOLDER;
+    ? "Listening… say a place, launch, or bridge" : SEARCH_PLACEHOLDER;
   if(bannerText){
     $("voice-banner-text").textContent=bannerText;
     $("voice-banner").classList.remove("hidden");
@@ -2220,24 +2706,75 @@ function setVoiceUI(listening,bannerText){
     $("voice-banner").classList.add("hidden");
   }
 }
+function hideHeard(){
+  var w=$("heard-wrap"); if(w) w.classList.add("hidden");
+}
+function showHeard(candidates,note){
+  var wrap=$("heard-wrap"), chips=$("heard-chips");
+  if(!wrap||!candidates.length) return;
+  $("heard-text").textContent=note||("I heard: “"+candidates[0]+"”");
+  chips.innerHTML="";
+  candidates.forEach(function(c){
+    var b=document.createElement("button");
+    b.type="button"; b.className="heard-chip"; b.textContent=c;
+    b.addEventListener("click",function(){
+      $("search-input").value=c;
+      $("search-clear").classList.remove("hidden");
+      clearTimeout(searchTimer);
+      runSearch(c,true);
+    });
+    chips.appendChild(b);
+  });
+  wrap.classList.remove("hidden");
+}
 function stopVoiceSearch(cancel){
   if(cancel) voiceCancelled=true;
+  clearTimeout(voiceFinishTimer);
   if(voiceRec && voiceListening){
     try{ voiceRec.stop(); }catch(e){ setVoiceUI(false); }
   }
 }
 function finishVoiceSearch(){
-  var q=cleanVoiceQuery(voiceTranscript);
-  if(voiceHandled || voiceErrored || voiceCancelled) return;
-  if(!q){
-    notice("Didn't catch that — tap the mic and try again.");
+  if(voiceHandled || voiceCancelled) return;
+  clearTimeout(voiceFinishTimer);
+  var seen={}, candidates=[];
+  voiceAlternatives.concat([voiceTranscript]).forEach(function(t){
+    var q=cleanSearchQuery(t);
+    if(q && !seen[q.toLowerCase()]){ seen[q.toLowerCase()]=1; candidates.push(q); }
+  });
+  if(!candidates.length){
+    if(!voiceErrored)
+      notice("Didn't catch that — tap the mic and try again, a little closer to the phone.");
     return;
   }
   voiceHandled=true;
-  $("search-input").value=q;
+  setVoiceUI(false);
+  $("search-input").value=candidates[0];
   $("search-clear").classList.remove("hidden");
   clearTimeout(searchTimer);
-  runSearch(q,true);
+  showHeard(candidates,"I heard: “"+candidates[0]+"” — searching…");
+  /* Try each guess in turn until one actually finds something. */
+  var i=0;
+  (function tryNext(){
+    if(i>=candidates.length){
+      showHeard(candidates,
+        "I heard: “"+candidates[0]+"” but couldn't find it. Tap what you meant, or tap the mic and say it again.");
+      renderSearchResults(localSearchResults(candidates[0]),null,
+        "No match yet. Adding the town helps — like “Escatawpa Hollow, Alabama” — or say “boat launch near Saraland”.");
+      return;
+    }
+    var q=candidates[i++];
+    runSearch(q,true).then(function(found){
+      if(found){
+        if(q!==candidates[0]){
+          $("search-input").value=$("search-input").value||q;
+          notice("Heard “"+candidates[0]+"” — found it as “"+q+"”.");
+        }
+        return;
+      }
+      tryNext();
+    });
+  })();
 }
 function setupVoiceSearch(){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -2246,47 +2783,78 @@ function setupVoiceSearch(){
     mic.classList.add("unsupported");
     mic.setAttribute("aria-label","Voice search is not available in this browser");
     mic.addEventListener("click",function(){
-      notice("Voice search isn't available in this browser — type the place name instead. It works in Chrome on your phone.");
+      notice("Voice search isn't available in this browser — tap the search box and use the microphone on your keyboard, or type the place name. It works in Chrome on your phone.");
     });
     return;
   }
   mic.addEventListener("click",function(){
-    if(voiceListening){ stopVoiceSearch(false); return; }
-    voiceTranscript=""; voiceHandled=false; voiceErrored=false; voiceCancelled=false;
+    if(voiceListening){
+      /* Tap again to stop: search with whatever was heard so far. */
+      var heard=voiceTranscript;
+      stopVoiceSearch(false);
+      setVoiceUI(false);
+      if(heard) finishVoiceSearch();
+      return;
+    }
+    voiceTranscript=""; voiceAlternatives=[]; voiceFinalText="";
+    voiceHandled=false; voiceErrored=false; voiceCancelled=false;
+    hideHeard();
     var rec=new SR();
     voiceRec=rec;
     rec.lang="en-US";
     rec.interimResults=true;
-    rec.continuous=false;
-    rec.maxAlternatives=1;
+    /* Keep listening through a pause mid-name ("Escatawpa… Hollow");
+       a short silence after the last final words ends it. */
+    rec.continuous=true;
+    rec.maxAlternatives=5;
     rec.onstart=function(){
-      setVoiceUI(true,"Listening… say a place name, like “Escatawpa Hollow”");
+      setVoiceUI(true,"Listening… say a place, like “Escatawpa Hollow”, or “boat launch near Saraland”");
     };
     rec.onresult=function(e){
-      var interim="",finalText="";
+      var interim="";
       for(var i=e.resultIndex;i<e.results.length;i++){
-        var t=e.results[i][0].transcript;
-        if(e.results[i].isFinal) finalText+=t; else interim+=t;
+        var result=e.results[i];
+        if(result.isFinal){
+          var prior=voiceFinalText;
+          var alts=[];
+          for(var a=0;a<result.length;a++){
+            var t=cleanSearchQuery((prior?prior+" ":"")+result[a].transcript);
+            if(t && alts.indexOf(t)<0) alts.push(t);
+          }
+          if(alts.length){
+            voiceAlternatives=alts;
+            voiceFinalText=alts[0];
+            voiceTranscript=alts[0];
+          }
+        }else{
+          interim+=result[0].transcript;
+        }
       }
-      voiceTranscript=(finalText||interim).trim();
-      if(voiceTranscript){
-        $("search-input").value=cleanVoiceQuery(voiceTranscript);
+      var heard=cleanSearchQuery((voiceFinalText?voiceFinalText+" ":"")+interim)||voiceTranscript;
+      if(heard){
+        voiceTranscript=heard;
+        $("search-input").value=heard;
         $("search-clear").classList.remove("hidden");
-        $("voice-banner-text").textContent="Heard: “"+cleanVoiceQuery(voiceTranscript)+"”";
+        $("voice-banner-text").textContent="Heard: “"+heard+"”";
       }
-      if(finalText){
-        /* Got the whole phrase — search right away, like tapping Search. */
-        voiceHandled=false;
-        try{ rec.stop(); }catch(err){}
-        setVoiceUI(false);
-        finishVoiceSearch();
+      if(voiceFinalText){
+        /* Whole phrase in — give him a beat to add more, then search. */
+        clearTimeout(voiceFinishTimer);
+        voiceFinishTimer=setTimeout(function(){
+          stopVoiceSearch(false);
+          finishVoiceSearch();
+        },1100);
       }
     };
     rec.onerror=function(e){
-      voiceErrored=true;
       setVoiceUI(false);
+      if(voiceTranscript && e.error!=="not-allowed" && e.error!=="service-not-allowed"){
+        finishVoiceSearch();
+        return;
+      }
+      voiceErrored=true;
       if(e.error==="not-allowed"||e.error==="service-not-allowed"){
-        notice("The mic is blocked. Allow microphone access for this site in your browser settings, then tap the mic and try again.");
+        notice("The mic is blocked. Allow microphone access for this site in your browser settings, then tap the mic and try again — or tap the search box and use the microphone on your keyboard.");
       }else if(e.error==="no-speech"){
         notice("Didn't catch that — tap the mic and try again, a little closer to the phone.");
       }else if(e.error==="audio-capture"){
@@ -2300,17 +2868,16 @@ function setupVoiceSearch(){
     rec.onend=function(){
       var wasListening=voiceListening;
       setVoiceUI(false);
-      /* He tapped the mic to stop after speaking, or the phone ended
-         listening on a pause — search with whatever was heard. */
-      if(wasListening && voiceTranscript) finishVoiceSearch();
-      else if(wasListening && !voiceErrored && !voiceCancelled && !voiceHandled)
+      if(wasListening && voiceTranscript && !voiceHandled && !voiceCancelled)
+        finishVoiceSearch();
+      else if(wasListening && !voiceTranscript && !voiceErrored && !voiceCancelled && !voiceHandled)
         notice("Didn't catch that — tap the mic and try again.");
-      voiceRec=null;
+      if(voiceRec===rec) voiceRec=null;
     };
     try{
       rec.start();
       /* onstart may lag; show the listening state right away. */
-      setVoiceUI(true,"Listening… say a place name, like “Escatawpa Hollow”");
+      setVoiceUI(true,"Listening… say a place, like “Escatawpa Hollow”, or “boat launch near Saraland”");
     }catch(err){
       setVoiceUI(false);
       notice("Couldn't start the mic — tap it to try again, or type the place name.");
@@ -2343,16 +2910,32 @@ function init(){
   $("search-input").addEventListener("input",function(){
     var q=$("search-input").value;
     $("search-clear").classList.toggle("hidden",!q);
+    hideHeard();
     clearTimeout(searchTimer);
     if(!q.trim()){ hideSearchResults(); return; }
-    /* Saved places answer instantly; the online lookup waits for a pause. */
-    var local=localSearchResults(q.trim());
+    /* Saved and local places answer instantly; the online lookup waits for a pause. */
+    var local=localSearchResults(cleanSearchQuery(q));
     if(local.length) renderSearchResults(local,null,"Searching for more places…");
     searchTimer=setTimeout(function(){ runSearch(q,false); },650);
   });
   $("search-input").addEventListener("focus",function(){
+    $("quick-chips").classList.remove("hidden");
     var q=$("search-input").value.trim();
     if(q && !searchResult) runSearch(q,false);
+  });
+  $("search-input").addEventListener("blur",function(){
+    setTimeout(function(){ $("quick-chips").classList.add("hidden"); },300);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".quick-chip"),function(b){
+    b.addEventListener("click",function(){
+      var q=b.getAttribute("data-cat");
+      $("search-input").value=q;
+      $("search-clear").classList.remove("hidden");
+      $("quick-chips").classList.add("hidden");
+      hideHeard();
+      clearTimeout(searchTimer);
+      runSearch(q,true);
+    });
   });
   $("search-clear").addEventListener("click",function(){
     stopVoiceSearch(true);
